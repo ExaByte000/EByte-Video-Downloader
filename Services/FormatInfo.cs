@@ -70,8 +70,9 @@ namespace VideoDownlader.Services
 
             string container = (FinalContainer ?? Extension ?? "не найден").ToUpperInvariant();
 
-            // Качество
-            string quality = Height.HasValue ? $"{Height}p" : "качество не найдено";
+            // Качество: для вертикальных видео ориентируемся на меньшую сторону кадра (1080x1920 — это 1080p)
+            int? shortSide = Width.HasValue && Height.HasValue ? Math.Min(Width.Value, Height.Value) : Height;
+            string quality = shortSide.HasValue ? FormatResolution(shortSide.Value) : "качество не найдено";
 
             if (Width.HasValue && Height.HasValue)
                 quality += IsPortrait ? " (Portrait)" : " (Landscape)";
@@ -104,6 +105,17 @@ namespace VideoDownlader.Services
             string size = FileSize.HasValue ? "~" + Formatting.Size(FileSize.Value) : "размер неизвестен";
 
             return $"{container} - {quality} - {codec} - {size}";
+        }
+
+        private static string FormatResolution(int lines)
+        {
+            return lines switch
+            {
+                >= 4320 => $"{lines}p (8K)",
+                >= 2160 => $"{lines}p (4K)",
+                >= 1440 => $"{lines}p (2K)",
+                _ => $"{lines}p"
+            };
         }
 
         private static string GetCodecDisplay(string? codec)

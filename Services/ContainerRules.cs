@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace VideoDownlader.Services
@@ -49,6 +49,15 @@ namespace VideoDownlader.Services
         /// </summary>
         public string? GetFinalContainer(string? videoCodec, string? audioCodec)
         {
+            return TryGetFinalContainer(videoCodec, audioCodec) ?? "mkv";
+        }
+
+        /// <summary>
+        /// Возвращает контейнер по правилам или null, если подходящего правила нет
+        /// (в отличие от GetFinalContainer, который в таком случае подставляет mkv).
+        /// </summary>
+        public string? TryGetFinalContainer(string? videoCodec, string? audioCodec)
+        {
             if (string.IsNullOrWhiteSpace(videoCodec) && string.IsNullOrWhiteSpace(audioCodec))
                 return null;
 
@@ -68,8 +77,7 @@ namespace VideoDownlader.Services
                     return rule.Container;
             }
 
-            // Если не нашли подходящее правило, возвращаем mkv как универсальный контейнер
-            return "mkv";
+            return null;
         }
 
         /// <summary>

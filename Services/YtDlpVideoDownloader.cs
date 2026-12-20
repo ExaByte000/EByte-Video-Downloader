@@ -98,15 +98,16 @@ namespace VideoDownlader.Services
             var combined = BuildCombinedFormats(raw, url);
             var deduplicated = DeduplicateFormats(combined);
 
-            // Сначала по контейнеру (mp4, webm, mkv), затем по качеству
+            // Сначала самые высокие разрешения (4K, 2K, 1080p…), при равном разрешении — более совместимый контейнер
             var containerOrder = new[] { "mp4", "webm", "mkv" };
             var ordered = deduplicated
-                .OrderBy(f =>
+                .OrderByDescending(f => (long)(f.Width ?? 0) * (f.Height ?? 0))
+                .ThenBy(f =>
                 {
                     var idx = Array.IndexOf(containerOrder, f.FinalContainer?.ToLowerInvariant());
                     return idx >= 0 ? idx : int.MaxValue;
                 })
-                .ThenByDescending(f => f.Height ?? 0)
+                .ThenByDescending(f => f.Fps ?? 0)
                 .ThenByDescending(f => f.Bitrate ?? 0)
                 .ThenByDescending(f => f.FileSize ?? 0)
                 .ToList();
@@ -430,7 +431,10 @@ namespace VideoDownlader.Services
             return list;
         }
 
-        /// <summary>Создаёт список доступных вариантов: готовые форматы, видео без звука и связки видео+аудио.</summary>
+        /// <summary>
+        /// Создаёт список вариантов для выбора: готовые файлы (видео+аудио) и связки «видео + лучшее аудио».
+        /// Видео без звука показываем только если у источника вообще нет аудиодорожек.
+        /// </summary>
         private List<FormatInfo> BuildCombinedFormats(List<RawFormat> allFormats, string url)
         {
             var result = new List<FormatInfo>();
@@ -450,26 +454,38 @@ namespace VideoDownlader.Services
 
             // 1. Готовые форматы (видео+аудио в одном файле)
             foreach (var f in muxed)
-                result.Add(ToFormatInfo(f, f.FormatId, _containerRules.GetFinalContainer(f.Vcodec, f.Acodec),
+                result.Add(ToFormatInfo(f, f.FormatId, f.Extension is "unknown" or "" ? _containerRules.GetFinalContainer(f.Vcodec, f.Acodec) : f.Extension,
                     f.Acodec, f.TotalBitrate ?? f.VideoBitrate, f.FileSize));
 
-            // 2. Видео без звука
-            foreach (var v in videoOnly)
-                result.Add(ToFormatInfo(v, v.FormatId, _containerRules.GetFinalContainer(v.Vcodec, null),
-                    null, v.VideoBitrate, v.FileSize));
+            // 2. Видео без звука — только если звуковых дорожек нет вовсе, иначе это заведомо немой файл
+            if (audioOnly.Count == 0)
+            {
+                foreach (var v in videoOnly)
+                    result.Add(ToFormatInfo(v, v.FormatId, _containerRules.GetFinalContainer(v.Vcodec, null),
+                        null, v.VideoBitrate, v.FileSize));
+            }
 
-            // 3. Видео + лучшее аудио каждого кодека
+            // 3. Видео + лучшее аудио каждого кодека (обычное аудио предпочитаем DRC-варианту)
             var bestAudioByCodec = audioOnly
                 .GroupBy(a => NormalizeCodecName(a.Acodec))
-                .Select(g => g.OrderByDescending(a => a.AudioBitrate ?? a.TotalBitrate ?? 0).First())
+                .Select(g => g
+                    .OrderBy(a => (a.FormatNote ?? string.Empty).Contains("DRC", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                    .ThenByDescending(a => a.AudioBitrate ?? a.TotalBitrate ?? 0)
+                    .First())
                 .ToList();
 
             foreach (var v in videoOnly)
             {
                 foreach (var a in bestAudioByCodec)
                 {
+                    // Берём только комбинации, которые родной контейнер поддерживает без переупаковки в MKV.
+                    // Иначе список распухает: каждый видеокодек дублировался бы в MP4, WEBM и MKV.
+                    string? container = _containerRules.TryGetFinalContainer(v.Vcodec, a.Acodec);
+                    if (container == null || container == "mkv")
+                        continue;
+
                     long? size = v.FileSize.HasValue && a.FileSize.HasValue ? v.FileSize + a.FileSize : null;
-                    result.Add(ToFormatInfo(v, $"{v.FormatId}+{a.FormatId}", _containerRules.GetFinalContainer(v.Vcodec, a.Acodec),
+                    result.Add(ToFormatInfo(v, $"{v.FormatId}+{a.FormatId}", container,
                         a.Acodec, (v.VideoBitrate ?? 0) + (a.AudioBitrate ?? 0), size));
                 }
             }

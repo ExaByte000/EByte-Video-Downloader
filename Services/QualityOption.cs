@@ -29,10 +29,12 @@ namespace VideoDownlader.Services
         {
             new QualityOption("best", "Лучшее качество", true,
                 "-f", "bv+ba/b"),
-            new QualityOption("mp4", "Лучшее в MP4 (H.264 + AAC, открывается везде)", true,
+            new QualityOption("mp4", "Лучшее в MP4 (H.264 + AAC, до 1080p — открывается везде)", true,
                 "-f", "bv+ba/b", "-S", "vcodec:h264,res,acodec:aac", "--merge-output-format", "mp4"),
             // -S res:N сравнивает по меньшей стороне кадра, поэтому вертикальные видео (Shorts) тоже
             // получают нужное качество, а не урезанное по высоте.
+            new QualityOption("1440", "До 1440p (2K)", true,
+                "-f", "bv+ba/b", "-S", "res:1440"),
             new QualityOption("1080", "До 1080p", true,
                 "-f", "bv+ba/b", "-S", "res:1080"),
             new QualityOption("720", "До 720p", true,
