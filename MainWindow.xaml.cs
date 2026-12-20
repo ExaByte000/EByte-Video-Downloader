@@ -48,7 +48,8 @@ namespace VideoDownlader
             _urlClassifier = new UrlClassifier();
 
             string exePath = Path.Combine(AppContext.BaseDirectory, "yt-dlp.exe");
-            _downloader = new YtDlpVideoDownloader(exePath, FindBundledFfmpeg(), _fileService, _urlClassifier, _cookies);
+            string denoPath = Path.Combine(AppContext.BaseDirectory, "deno", "deno.exe");
+            _downloader = new YtDlpVideoDownloader(exePath, FindBundledFfmpeg(), _fileService, _urlClassifier, _cookies, denoPath);
 
             _queue = new DownloadQueue(_downloader, _logger);
             // История восстанавливается до подписки на изменения, чтобы не перезаписывать файл при загрузке
@@ -89,6 +90,10 @@ namespace VideoDownlader
             if (!IsFfmpegAvailable())
                 _logger.Warn("ffmpeg не найден: папка «ffmpeg» рядом с программой отсутствует или неполная. Без него не работает " +
                              "склейка видео со звуком в высоком качестве и конвертация в MP3. Скопируйте программу заново вместе с папкой «ffmpeg».");
+
+            if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "deno", "deno.exe")))
+                _logger.Warn("deno не найден: папка «deno» рядом с программой отсутствует. Без него YouTube может отдавать только превью " +
+                             "вместо видео (особенно после входа в аккаунт). Скопируйте программу заново вместе с папкой «deno».");
 
             // Убираем остатки предыдущих запусков (например, после аварийного закрытия)
             _ = Task.Run(_fileService.CleanupStaleTempFolders);

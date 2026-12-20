@@ -48,17 +48,21 @@ namespace VideoDownlader.Services
         private readonly ContainerRules _containerRules = new();
         private readonly string? _ffmpegLocation;
         private readonly CookieStore? _cookies;
+        private readonly string? _denoPath;
 
         /// <param name="ffmpegLocation">Путь к ffmpeg.exe, если он лежит не в PATH (например, рядом с программой).</param>
         /// <param name="cookies">Вход в YouTube; если сохранён, куки передаются yt-dlp при каждом запуске.</param>
         public YtDlpVideoDownloader(string exePath, string? ffmpegLocation, IFileService fileService, IUrlClassifier urlClassifier,
-            CookieStore? cookies = null)
+            CookieStore? cookies = null, string? denoPath = null)
         {
             ExePath = exePath ?? throw new ArgumentNullException(nameof(exePath));
             _ffmpegLocation = ffmpegLocation;
             _fileService = fileService ?? throw new ArgumentNullException(nameof(fileService));
             _urlClassifier = urlClassifier ?? throw new ArgumentNullException(nameof(urlClassifier));
             _cookies = cookies;
+            // JS-движок deno. YouTube шифрует ссылки на видео «загадкой», которую yt-dlp решает только с JS-движком.
+            // Без него YouTube (особенно при выполненном входе) отдаёт лишь картинки-превью: «Requested format is not available».
+            _denoPath = denoPath != null && File.Exists(denoPath) ? denoPath : null;
         }
 
         public string ExePath { get; }
@@ -343,6 +347,13 @@ namespace VideoDownlader.Services
             if (error.Contains("HTTP Error 429", StringComparison.OrdinalIgnoreCase))
                 return "YouTube временно ограничил число запросов (ошибка 429). Подождите немного или войдите в аккаунт.";
 
+            if (error.Contains("Requested format is not available", StringComparison.OrdinalIgnoreCase))
+            {
+                return _denoPath == null
+                    ? "YouTube не отдал видео: не найден JS-движок deno (папка «deno» рядом с программой). Скопируйте программу заново вместе с этой папкой."
+                    : "Выбранного формата у этого видео нет. Выберите пресет, например «Лучшее качество».";
+            }
+
             return error;
         }
 
@@ -466,6 +477,12 @@ namespace VideoDownlader.Services
             // --encoding utf-8: без него yt-dlp пишет в системной кодировке (cp1251) и кириллица ломается
             foreach (var arg in CommonArgs)
                 startInfo.ArgumentList.Add(arg);
+            // Встроенный JS-движок для расшифровки ссылок YouTube (без него — только превью вместо видео)
+            if (_denoPath != null)
+            {
+                startInfo.ArgumentList.Add("--js-runtimes");
+                startInfo.ArgumentList.Add("deno:" + _denoPath);
+            }
             // ArgumentList сам экранирует кавычки и пробелы в ссылках и путях
             foreach (var arg in args)
                 startInfo.ArgumentList.Add(arg);

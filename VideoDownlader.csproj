@@ -53,6 +53,16 @@
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
   </ItemGroup>
+
+  <!-- deno — JS-движок для yt-dlp: расшифровка ссылок YouTube. Без него после входа YouTube отдаёт только превью.
+       Официальная сборка с github.com/denoland/deno (v2.9.9, подпись Deno Land Inc.). -->
+  <ItemGroup>
+    <None Include="deno\deno.exe;deno\LICENSE.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </None>
+  </ItemGroup>
   <ItemGroup>
     <Resource Include="Resources\download.ico">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
