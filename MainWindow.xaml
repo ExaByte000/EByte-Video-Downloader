@@ -36,7 +36,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- Ссылки -->
-                <TextBlock Text="Ссылки:" VerticalAlignment="Top" Margin="0,6,0,0" Foreground="{StaticResource AccentSoftBrush}"/>
+                <TextBlock Text="Ссылки:" VerticalAlignment="Top" Margin="0,6,0,0"/>
                 <Grid Grid.Column="1" Margin="12,0,0,0">
                     <TextBox x:Name="UrlTextBox"
                              Height="72"
@@ -75,7 +75,7 @@
                                  Width="16"
                                  Height="4"
                                  IsIndeterminate="True"
-                                 Foreground="{StaticResource AccentBrightBrush}"
+                                 Foreground="{StaticResource AccentBrush}"
                                  Background="{StaticResource BgControlBrush}"
                                  BorderThickness="0"
                                  Margin="0,0,8,0"
@@ -87,7 +87,7 @@
                 </StackPanel>
 
                 <!-- Качество + аудио -->
-                <TextBlock Grid.Row="2" Text="Качество:" Margin="0,10,0,0" Foreground="{StaticResource AccentSoftBrush}"/>
+                <TextBlock Grid.Row="2" Text="Качество:" Margin="0,10,0,0"/>
                 <Grid Grid.Row="2" Grid.Column="1" Margin="12,10,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -110,7 +110,7 @@
                 </Grid>
 
                 <!-- Папка -->
-                <TextBlock Grid.Row="3" Text="Папка:" Margin="0,10,0,0" Foreground="{StaticResource AccentSoftBrush}"/>
+                <TextBlock Grid.Row="3" Text="Папка:" Margin="0,10,0,0"/>
                 <Grid Grid.Row="3" Grid.Column="1" Margin="12,10,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -182,7 +182,7 @@
                      Grid.Row="1"
                      Margin="0,14,0,0"
                      Background="{StaticResource BgSecondaryBrush}"
-                     BorderBrush="{StaticResource AccentBrush}"
+                     BorderBrush="{StaticResource BorderBrushDark}"
                      BorderThickness="1"
                      HorizontalContentAlignment="Stretch"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -203,9 +203,9 @@
                                         <ContentPresenter/>
                                     </Border>
                                     <ControlTemplate.Triggers>
-                                        <!-- Лёгкая зелёная подсветка строки под курсором -->
+                                        <!-- Лёгкая нейтральная подсветка строки под курсором -->
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Row" Property="Background" Value="#14301A"/>
+                                            <Setter TargetName="Row" Property="Background" Value="{StaticResource BgControlBrush}"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -240,7 +240,7 @@
                                          Maximum="100"
                                          Value="{Binding ProgressValue, Mode=OneWay}"
                                          IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}"
-                                         Foreground="{StaticResource AccentBrightBrush}"
+                                         Foreground="{StaticResource AccentBrush}"
                                          Background="{StaticResource BgControlBrush}"
                                          BorderThickness="0"/>
                             <Button Grid.Column="2"
@@ -300,7 +300,7 @@
                                Margin="4,0,0,0"
                                VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis"
-                               Foreground="#7FBF7F"
+                               Foreground="{StaticResource AccentBrush}"
                                Text="🔒 пароль не виден программе, данные только на вашем ПК"
                                ToolTip="Куки входа зашифрованы средствами Windows и никуда не отправляются: программа общается только с YouTube, как обычный браузер. Расшифровать их можно только под вашей учётной записью Windows на этом компьютере."/>
                 </DockPanel>
@@ -363,7 +363,7 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <!-- Цветная полоска: зелёная — информация, жёлтая — предупреждение, красная — ошибка -->
-                            <Border x:Name="Stripe" Width="4" CornerRadius="2" Margin="0,0,10,0" Background="#3FA34D"/>
+                            <Border x:Name="Stripe" Width="4" CornerRadius="2" Margin="0,0,10,0" Background="{StaticResource AccentBrush}"/>
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="13" LineHeight="18"/>
                                 <Button x:Name="LogLink"
