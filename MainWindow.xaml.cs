@@ -85,10 +85,39 @@ namespace VideoDownlader
 
         private void UrlTextBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshFormats();
 
+        private void PlaylistItems_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (IsLoaded)
+                RefreshFormats();
+        }
+
         private void WholePlaylist_Changed(object sender, RoutedEventArgs e)
         {
             if (IsLoaded)
                 RefreshFormats();
+        }
+
+        private void HelpClick(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.Tag is not string key)
+                return;
+
+            HelpText.Text = key switch
+            {
+                "items" =>
+                    "Какие видео плейлиста скачать.\n\n" +
+                    "Через запятую — отдельные номера, через дефис — диапазон. Пример: 1, 3, 5, 7-10 скачает видео 1, 3, 5, 7, 8, 9 и 10.\n\n" +
+                    "Пусто — весь плейлист. Если номера указаны, плейлист скачается с выбранными видео даже без галочки «Весь плейлист»: достаточно вставить ссылку на плейлист или на видео из него.\n\n" +
+                    "На одиночные видео не влияет.",
+                "parallel" =>
+                    "Сколько ссылок из очереди скачивается одновременно.\n\n" +
+                    "Например, при значении 2: пока качаются первые две ссылки, остальные ждут со статусом «В очереди» и запускаются сами, когда освобождается место.\n\n" +
+                    "Видео внутри одного плейлиста скачиваются по очереди.",
+                _ => string.Empty
+            };
+
+            HelpPopup.PlacementTarget = (FrameworkElement)sender;
+            HelpPopup.IsOpen = true;
         }
 
         /// <summary>
@@ -109,7 +138,8 @@ namespace VideoDownlader
 
             string url = urls[0];
             bool isPlaylist = _urlClassifier.IsPlaylistPage(url)
-                              || (WholePlaylistCheckBox.IsChecked == true && _urlClassifier.HasPlaylistParameter(url));
+                              || ((WholePlaylistCheckBox.IsChecked == true || PlaylistItemsTextBox.Text.Trim().Length > 0)
+                                  && _urlClassifier.HasPlaylistParameter(url));
             if (isPlaylist)
                 return;   // для плейлиста работают только пресеты
 
@@ -225,21 +255,26 @@ namespace VideoDownlader
             }
             else if (!PlaylistItemsRx.IsMatch(playlistItems))
             {
-                _logger.Error("Поле «Элементы»: укажите номера видео, например 1-10 или 1,3,5-7.");
+                _logger.Error("Поле «Элементы»: только цифры, запятые и дефисы, например 1, 3, 5, 7-10.");
                 return;
             }
 
-            var quality = FormatsComboBox.SelectedItem as QualityOption ?? QualityOption.Default;
-            if (!quality.IsPreset && urls.Count > 1)
-                quality = QualityOption.Default;   // конкретный формат относится только к одному видео
+            // Указанные номера важнее галочки: она включает весь плейлист, а номера выбирают из него конкретные видео
+            bool wholePlaylist = WholePlaylistCheckBox.IsChecked == true || playlistItems != null;
 
-            bool wholePlaylist = WholePlaylistCheckBox.IsChecked == true;
+            var quality = FormatsComboBox.SelectedItem as QualityOption ?? QualityOption.Default;
+            bool singlePlaylistLink = _urlClassifier.IsPlaylistPage(urls[0])
+                                      || (wholePlaylist && _urlClassifier.HasPlaylistParameter(urls[0]));
+            if (!quality.IsPreset && (urls.Count > 1 || singlePlaylistLink))
+                quality = QualityOption.Default;   // конкретный формат относится только к одному видео
 
             foreach (var url in urls)
                 _queue.Enqueue(new DownloadRequest(url, destination, quality, wholePlaylist, playlistItems));
 
             if (urls.Count > 1)
                 _logger.Info($"Добавлено в очередь: {urls.Count}");
+            if (playlistItems != null)
+                _logger.Info($"Выбраны видео плейлиста: {playlistItems}");
 
             if (quality.IsPreset)
                 _settings.QualityKey = quality.Key;
