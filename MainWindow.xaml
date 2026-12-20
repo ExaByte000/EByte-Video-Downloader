@@ -38,18 +38,35 @@
 
             <!-- Ссылки -->
             <TextBlock Text="Ссылки:" VerticalAlignment="Top" Margin="0,6,0,0"/>
-            <TextBox x:Name="UrlTextBox"
-                     Grid.Column="1"
-                     Grid.ColumnSpan="2"
-                     Height="84"
-                     Margin="10,0,0,10"
-                     AcceptsReturn="True"
-                     TextWrapping="NoWrap"
-                     VerticalContentAlignment="Top"
-                     VerticalScrollBarVisibility="Auto"
-                     HorizontalScrollBarVisibility="Auto"
-                     ToolTip="По одной ссылке на строку: видео, плейлисты, каналы"
-                     TextChanged="UrlTextBox_TextChanged"/>
+            <Grid Grid.Column="1"
+                  Grid.ColumnSpan="2"
+                  Margin="10,0,0,10">
+                <TextBox x:Name="UrlTextBox"
+                         Height="84"
+                         AcceptsReturn="True"
+                         TextWrapping="NoWrap"
+                         VerticalContentAlignment="Top"
+                         VerticalScrollBarVisibility="Auto"
+                         HorizontalScrollBarVisibility="Auto"
+                         ToolTip="По одной ссылке на строку: видео, плейлисты, каналы"
+                         TextChanged="UrlTextBox_TextChanged"/>
+                <!-- Плейсхолдер: виден, пока поле пустое -->
+                <TextBlock Text="Вставьте одну или несколько ссылок"
+                           Margin="11,5,0,0"
+                           VerticalAlignment="Top"
+                           HorizontalAlignment="Left"
+                           IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource PlaceholderTextStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text.Length, ElementName=UrlTextBox}" Value="0">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
 
             <!-- Качество -->
             <TextBlock Grid.Row="1" Text="Качество:" Margin="0,0,0,10"/>
@@ -89,9 +106,25 @@
                 <StackPanel Orientation="Horizontal" Margin="0,0,20,6">
                     <TextBlock Text="Элементы:"/>
                     <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="items" Click="HelpClick"/>
-                    <TextBox x:Name="PlaylistItemsTextBox"
-                             Width="90"
-                             TextChanged="PlaylistItems_TextChanged"/>
+                    <Grid>
+                        <TextBox x:Name="PlaylistItemsTextBox"
+                                 Width="90"
+                                 TextChanged="PlaylistItems_TextChanged"/>
+                        <TextBlock Text="1, 2, 3-6"
+                                   Margin="11,0,0,0"
+                                   HorizontalAlignment="Left"
+                                   IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource PlaceholderTextStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text.Length, ElementName=PlaylistItemsTextBox}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                     <TextBlock Text="Одновременно:"/>
