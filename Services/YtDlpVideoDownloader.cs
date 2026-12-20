@@ -24,8 +24,10 @@ namespace VideoDownlader.Services
         // Плейлист — в подпапку с номерами файлов; одиночное видео — прямо в папку назначения
         // (для него playlist_title пуст и подставляется "."). [id] исключает перезапись видео с одинаковыми
         // названиями, ограничение длины в байтах — упор в лимит длины пути Windows.
+        // Высота кадра в имени («… 1080p.webm»): иначе видео в разном качестве получали одно имя,
+        // и yt-dlp считал новое качество «уже скачанным», оставляя старый файл. У аудио высоты нет — без суффикса.
         private const string OutputTemplate =
-            "%(playlist_title|.).100B/%(playlist_index&{} - |)s%(title).150B [%(id)s].%(ext)s";
+            "%(playlist_title|.).100B/%(playlist_index&{} - |)s%(title).150B [%(id)s]%(height& {}p|)s.%(ext)s";
 
         private static readonly Regex PlaylistStartRx = new(@"^\[download\] Downloading playlist: (.+)$", RegexOptions.Compiled);
         private static readonly Regex PlaylistItemRx = new(@"^\[download\] Downloading item (\d+) of (\d+)", RegexOptions.Compiled);
@@ -34,7 +36,8 @@ namespace VideoDownlader.Services
         // Служебные сетевые шаги экстракторов ("[youtube] abc: Downloading webpage") — в лог не пишем
         private static readonly Regex NoiseRx = new(@"^\[(?!info\]|download\])[^\]]+\] (Extracting URL:|[^:]+: Downloading )", RegexOptions.Compiled);
         private static readonly Regex FormatSuffixRx = new(@"\.f[\w-]+$", RegexOptions.Compiled);
-        private static readonly Regex IdSuffixRx = new(@"\s\[[^\]]+\]$", RegexOptions.Compiled);
+        // « [id]» и необязательная высота « 1080p» в конце имени файла
+        private static readonly Regex IdSuffixRx = new(@"\s\[[^\]]+\](\s\d{2,5}p)?$", RegexOptions.Compiled);
         private static readonly Regex IndexPrefixRx = new(@"^\d+ - ", RegexOptions.Compiled);
 
         // Ограничения на случай неожиданного вывода: одна строка JSON видео обычно 0.1–3 МБ
@@ -263,6 +266,9 @@ namespace VideoDownlader.Services
                 "-P", "home:" + EscapeTemplate(request.DestinationFolder),
                 "-P", "temp:" + EscapeTemplate(tempFolder),   // yt-dlp сам перенесёт готовые файлы в home
                 "-o", OutputTemplate,
+                // Если ровно такой файл уже есть (то же видео в том же качестве) — скачать заново и заменить,
+                // а не тихо пропустить: пользователь нажал «Скачать», значит, хочет получить файл
+                "--force-overwrites",
                 // Название плейлиста становится именем папки. Убираем точки и пробелы по краям:
                 // «..» превратилось бы в выход на уровень выше, а «abc.» Windows не позволяет создать.
                 "--replace-in-metadata", "playlist_title", @"^[\s.]+|[\s.]+$", "",
@@ -446,7 +452,7 @@ namespace VideoDownlader.Services
                 name = name[..^5];
             name = Path.GetFileNameWithoutExtension(name);
             name = FormatSuffixRx.Replace(name, string.Empty);   // ".f137" — отдельная дорожка до склейки
-            name = IdSuffixRx.Replace(name, string.Empty);       // " [id]"
+            name = IdSuffixRx.Replace(name, string.Empty);       // " [id] 1080p"
             if (isPlaylist)
                 name = IndexPrefixRx.Replace(name, string.Empty); // "3 - "
             return name.Length > 0 ? name : path;
