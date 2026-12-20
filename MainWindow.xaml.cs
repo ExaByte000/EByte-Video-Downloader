@@ -674,10 +674,12 @@ namespace VideoDownlader
 
         private void SignOutClick(object sender, RoutedEventArgs e)
         {
-            var answer = MessageBox.Show(this, "Выйти из аккаунта YouTube?\n\nСохранённые данные входа (куки) будут полностью удалены с этого компьютера. " +
-                                               "Они никогда никуда не отправлялись — хранились только у вас.",
-                "Video Downloader", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (answer != MessageBoxResult.Yes)
+            bool confirmed = NoticeDialog.Confirm(this, DialogKind.Question,
+                "Выйти из аккаунта YouTube?",
+                "Сохранённые данные входа будут полностью удалены с этого компьютера. Войти снова можно в любой момент.",
+                confirmText: "Выйти",
+                note: "🔒 Данные входа никогда никуда не отправлялись — они хранились только у вас.");
+            if (!confirmed)
                 return;
 
             _cookies.SignOut();
@@ -747,19 +749,27 @@ namespace VideoDownlader
         {
             if (_isUpdating)
             {
-                MessageBox.Show(this, "Идёт обновление yt-dlp. Дождитесь его завершения (обычно это несколько секунд), " +
-                                      "иначе файл yt-dlp.exe может повредиться.",
-                    "Video Downloader", MessageBoxButton.OK, MessageBoxImage.Information);
+                NoticeDialog.Show(this, DialogKind.Info,
+                    "Идёт обновление yt-dlp",
+                    "Дождитесь его завершения — обычно это несколько секунд. Если закрыть программу сейчас, файл yt-dlp.exe может повредиться.");
                 e.Cancel = true;
                 return;
             }
 
             if (_queue.HasActive)
             {
-                var answer = MessageBox.Show(this,
-                    "Загрузки ещё идут. Прервать их и выйти?",
-                    "Video Downloader", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (answer != MessageBoxResult.Yes)
+                int running = _queue.RunningCount;
+                int queued = _queue.QueuedCount;
+                string what = running > 0 && queued > 0 ? $"Загружается: {running}, ждут в очереди: {queued}."
+                            : running > 0 ? $"Сейчас загружается: {running}."
+                            : $"В очереди ждут: {queued}.";
+                bool exit = NoticeDialog.Confirm(this, DialogKind.Warning,
+                    "Загрузки ещё не закончены",
+                    what + " Если выйти сейчас, они будут прерваны, а недокачанные файлы удалены.",
+                    confirmText: "Прервать и выйти",
+                    cancelText: "Продолжить загрузку",
+                    note: "Прерванные загрузки останутся в списке со статусом «Отменено» — их можно будет скачать заново.");
+                if (!exit)
                 {
                     e.Cancel = true;
                     return;

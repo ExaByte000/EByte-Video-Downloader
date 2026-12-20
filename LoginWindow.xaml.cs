@@ -108,8 +108,8 @@ namespace VideoDownlader
                 var cookies = await ReadCookiesAsync();
                 if (!CookieStore.HasLoginCookie(cookies))
                 {
-                    MessageBox.Show(this, "Похоже, вход ещё не завершён. Войдите в аккаунт и нажмите «Готово».",
-                        "Вход в YouTube", MessageBoxButton.OK, MessageBoxImage.Information);
+                    NoticeDialog.Show(this, DialogKind.Info, "Вход ещё не завершён",
+                        "Войдите в аккаунт Google в этом окне и после этого нажмите «Готово».");
                     DoneButton.IsEnabled = _signedIn;
                     return;
                 }
@@ -119,8 +119,8 @@ namespace VideoDownlader
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не удалось сохранить вход: " + ex.Message, "Вход в YouTube",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                NoticeDialog.Show(this, DialogKind.Error, "Не удалось сохранить вход",
+                    ex.Message, note: "Попробуйте ещё раз. Если ошибка повторится — перезапустите программу.");
                 DoneButton.IsEnabled = true;
             }
         }

@@ -41,16 +41,30 @@ namespace VideoDownlader
             if (Interlocked.Exchange(ref _reported, 1) == 1 && !fatal)
                 return;
 
-            string message = (fatal ? "Программа столкнулась с критической ошибкой и будет закрыта." : "Произошла непредвиденная ошибка.")
-                             + Environment.NewLine + Environment.NewLine + (ex?.Message ?? "неизвестная ошибка")
-                             + (logPath != null ? Environment.NewLine + Environment.NewLine + "Подробности: " + logPath : string.Empty);
+            string title = fatal ? "Критическая ошибка" : "Непредвиденная ошибка";
+            string message = (fatal ? "Программа будет закрыта. " : string.Empty) + (ex?.Message ?? "неизвестная ошибка");
+            string? note = logPath != null ? "Подробности записаны в " + logPath : null;
             try
             {
-                MessageBox.Show(message, "Video Downloader", MessageBoxButton.OK, fatal ? MessageBoxImage.Error : MessageBoxImage.Warning);
+                // Окно в стиле программы; если ресурсы приложения недоступны (очень ранняя ошибка) — стандартное
+                if (Current?.Resources.Contains("AccentBrush") == true)
+                    NoticeDialog.Show(Current.MainWindow, DialogKind.Error, title, message, note);
+                else
+                    MessageBox.Show(title + Environment.NewLine + Environment.NewLine + message +
+                                    (note != null ? Environment.NewLine + Environment.NewLine + note : string.Empty),
+                        "Video Downloader", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             catch
             {
-                // если даже окно показать нельзя — остаётся лог
+                try
+                {
+                    MessageBox.Show(title + Environment.NewLine + Environment.NewLine + message, "Video Downloader",
+                        MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                catch
+                {
+                    // если даже окно показать нельзя — остаётся лог
+                }
             }
             finally
             {

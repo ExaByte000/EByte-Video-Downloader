@@ -17,12 +17,35 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Заголовок с цветной полосой слева, как у карточек-уведомлений -->
-        <Border BorderBrush="#D9534F" BorderThickness="4,0,0,0" Padding="12,2,0,2">
-            <TextBlock x:Name="TitleText"
-                       FontSize="16"
-                       FontWeight="SemiBold"
-                       TextWrapping="Wrap"/>
+        <!-- Заголовок со значком и цветной полосой слева, как у карточек-уведомлений:
+             зелёная — вопрос/информация, жёлтая — предупреждение, красная — ошибка -->
+        <Border x:Name="Stripe"
+                BorderBrush="{StaticResource AccentBrush}"
+                BorderThickness="4,0,0,0"
+                Padding="12,2,0,2">
+            <StackPanel Orientation="Horizontal">
+                <Border x:Name="IconCircle"
+                        Width="26"
+                        Height="26"
+                        CornerRadius="13"
+                        Background="{StaticResource AccentBrush}"
+                        Margin="0,0,10,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="IconText"
+                               Text="?"
+                               FontSize="15"
+                               FontWeight="Bold"
+                               Foreground="White"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock x:Name="TitleText"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap"
+                           MaxWidth="360"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
         </Border>
 
         <TextBlock x:Name="MessageText"
@@ -31,26 +54,19 @@
                    TextWrapping="Wrap"
                    LineHeight="20"/>
 
-        <TextBlock Grid.Row="2"
-                   Margin="0,14,0,0"
+        <!-- Необязательная приписка мелким серым текстом -->
+        <TextBlock x:Name="NoteText"
+                   Grid.Row="2"
+                   Margin="0,12,0,0"
                    FontSize="12"
+                   TextWrapping="Wrap"
                    Foreground="{StaticResource TextSecondaryBrush}"
-                   Text="Подробнее смотрите в логах."/>
+                   Visibility="Collapsed"/>
 
-        <StackPanel Grid.Row="3"
+        <StackPanel x:Name="ButtonsPanel"
+                    Grid.Row="3"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"
-                    Margin="0,20,0,0">
-            <Button Content="Открыть лог"
-                    Style="{StaticResource SecondaryButton}"
-                    MinWidth="120"
-                    Margin="0,0,8,0"
-                    Click="OpenLogClick"/>
-            <Button Content="OK"
-                    MinWidth="100"
-                    IsDefault="True"
-                    IsCancel="True"
-                    Click="OkClick"/>
-        </StackPanel>
+                    Margin="0,20,0,0"/>
     </Grid>
 </Window>
