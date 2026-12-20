@@ -41,7 +41,8 @@ namespace VideoDownlader.Services
         void OnError(string message);
     }
 
-    public sealed record MediaInfo(string? Title, IReadOnlyList<FormatInfo> Formats);
+    /// <param name="IsPlaylist">Ссылка ведёт на плейлист или канал (форматы взяты у первого видео).</param>
+    public sealed record MediaInfo(string? Title, IReadOnlyList<FormatInfo> Formats, bool IsPlaylist = false);
 
     public sealed record DownloadRequest(
         string Url,

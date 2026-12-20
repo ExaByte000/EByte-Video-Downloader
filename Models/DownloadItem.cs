@@ -20,7 +20,7 @@ namespace VideoDownlader.Models
     /// Элемент очереди (одна ссылка: видео или плейлист).
     /// Методы Set* вызываются из фоновых потоков — WPF сам переносит PropertyChanged в UI-поток.
     /// </summary>
-    public sealed class DownloadItem : INotifyPropertyChanged
+    public sealed class DownloadItem : INotifyPropertyChanged, IDisposable
     {
         private readonly object _sync = new();
         private DownloadStatus _status = DownloadStatus.Queued;
@@ -43,6 +43,20 @@ namespace VideoDownlader.Models
         public int Number { get; }
         public DownloadRequest Request { get; }
         internal CancellationTokenSource Cancellation { get; } = new();
+
+        internal void RequestCancel()
+        {
+            try
+            {
+                Cancellation.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // элемент уже удалён из списка
+            }
+        }
+
+        public void Dispose() => Cancellation.Dispose();
 
         public DownloadStatus Status
         {

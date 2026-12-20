@@ -6,6 +6,10 @@ namespace VideoDownlader.Services
         int MaxParallel { get; set; }
         string? QualityKey { get; set; }
         bool WholePlaylist { get; set; }
+
+        /// <summary>Сообщение для пользователя, если настройки пришлось сбросить.</summary>
+        string? LoadWarning { get; }
+
         void Save();
     }
 }

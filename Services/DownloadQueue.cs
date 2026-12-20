@@ -13,11 +13,15 @@ namespace VideoDownlader.Services
     /// </summary>
     public sealed class DownloadQueue
     {
+        /// <summary>Защита от случайной вставки огромного списка (например, целой веб-страницы).</summary>
+        public const int MaxItems = 500;
+
         private readonly IVideoDownloader _downloader;
         private readonly ILogger _logger;
         private int _running;
         private int _counter;
         private int _maxParallel = 2;
+        private bool _shuttingDown;
 
         public DownloadQueue(IVideoDownloader downloader, ILogger logger)
         {
@@ -44,9 +48,24 @@ namespace VideoDownlader.Services
         public int QueuedCount => Items.Count(i => i.Status == DownloadStatus.Queued);
         public bool HasActive => Items.Any(i => i.IsActive);
         public bool HasFinished => Items.Any(i => !i.IsActive);
+        public int FreeSlots => Math.Max(0, MaxItems - Items.Count(i => i.IsActive));
+
+        /// <summary>Та же ссылка с теми же настройками уже ждёт или качается.</summary>
+        public bool IsDuplicate(DownloadRequest request)
+        {
+            return Items.Any(i => i.IsActive
+                                  && i.Request.Url == request.Url
+                                  && i.Request.DestinationFolder.Equals(request.DestinationFolder, StringComparison.OrdinalIgnoreCase)
+                                  && i.Request.Quality.Key == request.Quality.Key
+                                  && i.Request.WholePlaylist == request.WholePlaylist
+                                  && i.Request.PlaylistItems == request.PlaylistItems);
+        }
 
         public DownloadItem Enqueue(DownloadRequest request)
         {
+            if (_shuttingDown)
+                throw new InvalidOperationException("Программа закрывается");
+
             var item = new DownloadItem(++_counter, request);
             Items.Add(item);
             Pump();
@@ -63,7 +82,7 @@ namespace VideoDownlader.Services
             else if (item.Status == DownloadStatus.Running)
             {
                 _logger.Info($"#{item.Number} Отмена…");
-                item.Cancellation.Cancel();
+                item.RequestCancel();
             }
         }
 
@@ -76,11 +95,19 @@ namespace VideoDownlader.Services
                 Cancel(item);
         }
 
+        /// <summary>Закрытие программы: отменяет всё и больше ничего не запускает.</summary>
+        public void Shutdown()
+        {
+            _shuttingDown = true;
+            CancelAll();
+        }
+
         public void Remove(DownloadItem item)
         {
             if (!item.IsActive)
             {
                 Items.Remove(item);
+                item.Dispose();
                 OnChanged();
             }
         }
@@ -88,17 +115,24 @@ namespace VideoDownlader.Services
         public void ClearFinished()
         {
             foreach (var item in Items.Where(i => !i.IsActive).ToList())
+            {
                 Items.Remove(item);
+                item.Dispose();
+            }
             OnChanged();
         }
 
         private void Pump()
         {
-            while (_running < _maxParallel)
+            while (!_shuttingDown && _running < _maxParallel)
             {
                 var next = Items.FirstOrDefault(i => i.Status == DownloadStatus.Queued);
                 if (next == null)
                     break;
+
+                // Статус меняем до запуска, чтобы этот же элемент не взяли повторно
+                next.Status = DownloadStatus.Running;
+                _running++;
                 _ = RunAsync(next);
             }
             OnChanged();
@@ -106,12 +140,9 @@ namespace VideoDownlader.Services
 
         private async Task RunAsync(DownloadItem item)
         {
-            _running++;
-            item.Status = DownloadStatus.Running;
-            _logger.Info($"#{item.Number} Старт: {item.Request.Url} ({item.Request.Quality.Title})");
-
             try
             {
+                _logger.Info($"#{item.Number} Старт: {item.Request.Url} ({item.Request.Quality.Title})");
                 var result = await _downloader.DownloadAsync(item.Request, new ItemListener(item, _logger), item.Cancellation.Token);
                 item.Finish(result);
 
@@ -133,7 +164,11 @@ namespace VideoDownlader.Services
             }
             catch (Exception ex)
             {
-                item.Fail(ex.Message);
+                // Даже при отмене с одновременной ошибкой элемент не должен зависнуть в статусе «Running»
+                if (item.Cancellation.IsCancellationRequested)
+                    item.Finish(new DownloadResult(DownloadOutcome.Canceled, -1, 0, null));
+                else
+                    item.Fail(ex.Message);
                 _logger.Error($"#{item.Number} Непредвиденная ошибка: {ex.Message}");
             }
             finally

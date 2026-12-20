@@ -37,6 +37,12 @@ namespace VideoDownlader.Services
         private static readonly Regex IdSuffixRx = new(@"\s\[[^\]]+\]$", RegexOptions.Compiled);
         private static readonly Regex IndexPrefixRx = new(@"^\d+ - ", RegexOptions.Compiled);
 
+        // Ограничения на случай неожиданного вывода: одна строка JSON видео обычно 0.1–3 МБ
+        private const int MaxJsonChars = 64 * 1024 * 1024;
+        private const int MaxLineChars = 16 * 1024;
+        private static readonly TimeSpan MediaInfoTimeout = TimeSpan.FromMinutes(2);
+        private static readonly TimeSpan UpdateTimeout = TimeSpan.FromMinutes(5);
+
         private readonly IFileService _fileService;
         private readonly IUrlClassifier _urlClassifier;
         private readonly ContainerRules _containerRules = new();
@@ -55,6 +61,13 @@ namespace VideoDownlader.Services
 
         public bool IsAvailable => File.Exists(ExePath);
 
+        /// <summary>
+        /// Аргументы, которые добавляются к каждому запуску. --ignore-config: личный конфиг yt-dlp
+        /// (%APPDATA%\yt-dlp\config) не должен ломать программу — например, своим -o или -f.
+        /// --no-plugin-dirs: не подгружать чужие плагины из профиля пользователя.
+        /// </summary>
+        private static readonly string[] CommonArgs = { "--encoding", "utf-8", "--ignore-config", "--no-plugin-dirs" };
+
         // ===================== Форматы =====================
 
         public async Task<MediaInfo> GetMediaInfoAsync(string url, CancellationToken cancellationToken)
@@ -65,12 +78,20 @@ namespace VideoDownlader.Services
             // --playlist-items 1: даже если ссылка окажется плейлистом, придёт один JSON одной строкой
             var args = new List<string> { "--no-warnings", "--no-playlist", "--playlist-items", "1", "--dump-json", "--", url };
 
+            // Сайт может «зависнуть» — не ждём бесконечно
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(MediaInfoTimeout);
+
             using var proc = Start(args);
-            var stderrTask = proc.StandardError.ReadToEndAsync();
+            var stderrTask = ReadLimitedAsync(proc.StandardError, 64 * 1024);
             string? json;
             try
             {
-                json = await proc.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                json = await ReadFirstLineAsync(proc.StandardOutput, MaxJsonChars, timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException("сайт слишком долго не отвечает");
             }
             finally
             {
@@ -87,12 +108,33 @@ namespace VideoDownlader.Services
                 throw new InvalidOperationException(ExtractError(stderr) ?? "yt-dlp не вернул данных о видео");
             }
 
-            using var doc = JsonDocument.Parse(json);
-            JsonElement root = doc.RootElement;
+            JsonDocument doc;
+            try
+            {
+                doc = JsonDocument.Parse(json);
+            }
+            catch (JsonException)
+            {
+                throw new InvalidOperationException("yt-dlp вернул неожиданный ответ");
+            }
+
+            using (doc)
+            {
+                return BuildMediaInfo(doc.RootElement, url);
+            }
+        }
+
+        private MediaInfo BuildMediaInfo(JsonElement root, string url)
+        {
+            if (root.ValueKind != JsonValueKind.Object)
+                return new MediaInfo(null, Array.Empty<FormatInfo>());
+
             string? title = TryGetString(root, "title");
+            // У каналов и некоторых плейлистов первый элемент приходит с полем playlist — это не одиночное видео
+            bool isPlaylist = !string.IsNullOrEmpty(TryGetString(root, "playlist_id"));
 
             if (!root.TryGetProperty("formats", out var formats) || formats.ValueKind != JsonValueKind.Array)
-                return new MediaInfo(title, Array.Empty<FormatInfo>());
+                return new MediaInfo(title, Array.Empty<FormatInfo>(), isPlaylist);
 
             var raw = ParseAllFormats(formats);
             var combined = BuildCombinedFormats(raw, url);
@@ -112,7 +154,7 @@ namespace VideoDownlader.Services
                 .ThenByDescending(f => f.FileSize ?? 0)
                 .ToList();
 
-            return new MediaInfo(title, ordered);
+            return new MediaInfo(title, ordered, isPlaylist);
         }
 
         // ===================== Загрузка =====================
@@ -122,13 +164,25 @@ namespace VideoDownlader.Services
             ArgumentNullException.ThrowIfNull(request);
             ArgumentNullException.ThrowIfNull(listener);
 
-            string tempFolder = _fileService.CreateTempFolder();
             var state = new RunState();
+
+            TempFolder tempFolder;
+            try
+            {
+                tempFolder = _fileService.CreateTempFolder();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return new DownloadResult(DownloadOutcome.Failed, -1, 1, "Не удалось создать временную папку: " + ex.Message);
+            }
 
             try
             {
+                if (!IsAvailable)
+                    return new DownloadResult(DownloadOutcome.Failed, -1, 1, $"Не найден {ExePath}");
+
                 int exitCode = await RunAsync(
-                    BuildDownloadArgs(request, tempFolder),
+                    BuildDownloadArgs(request, tempFolder.Path),
                     line => HandleLine(line, state, listener),
                     line => HandleLine(line, state, listener),
                     cancellationToken).ConfigureAwait(false);
@@ -151,37 +205,64 @@ namespace VideoDownlader.Services
             {
                 return new DownloadResult(DownloadOutcome.Failed, -1, 1, "Не удалось запустить yt-dlp: " + ex.Message);
             }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                return new DownloadResult(DownloadOutcome.Failed, -1, 1, "Ошибка запуска yt-dlp: " + ex.Message);
+            }
             finally
             {
-                // Процесс к этому моменту гарантированно завершён, файлы освобождены
-                _fileService.DeleteFolderSafe(tempFolder);
+                // Процесс к этому моменту гарантированно завершён, файлы освобождены.
+                // Удаление идёт в фоне: на медленном диске с большими .part-файлами оно может занять время.
+                _ = Task.Run(tempFolder.Dispose);
             }
         }
 
-        public Task<int> UpdateAsync(Action<string> onLine, CancellationToken cancellationToken)
+        public async Task<int> UpdateAsync(Action<string> onLine, CancellationToken cancellationToken)
         {
-            return RunAsync(new[] { "-U" }, onLine, onLine, cancellationToken);
+            if (!IsAvailable)
+                throw new FileNotFoundException("Не найден yt-dlp.exe", ExePath);
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(UpdateTimeout);
+            try
+            {
+                return await RunAsync(new[] { "-U" }, onLine, onLine, timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException("обновление не завершилось за 5 минут");
+            }
         }
 
         private List<string> BuildDownloadArgs(DownloadRequest request, string tempFolder)
         {
+            // Пути назначения и временной папки — вводятся пользователем. В -P yt-dlp подставляет шаблоны
+            // вида %(title)s и в путь, поэтому '%' экранируем как '%%'.
+            static string EscapeTemplate(string path) => path.Replace("%", "%%");
+
             var args = new List<string>
             {
                 "--newline",
                 "--color", "never",
+                "--no-mtime",                         // дата файла = дата скачивания, а не загрузки на сайт
                 "--progress-delta", "0.5",           // не чаще 2 обновлений прогресса в секунду
                 "--progress-template", ProgressTemplate,
                 "--concurrent-fragments", "4",        // ускоряет DASH/HLS (YouTube, Twitch и др.)
-                "-P", "home:" + request.DestinationFolder,
-                "-P", "temp:" + tempFolder,           // yt-dlp сам перенесёт готовые файлы в home
+                "-P", "home:" + EscapeTemplate(request.DestinationFolder),
+                "-P", "temp:" + EscapeTemplate(tempFolder),   // yt-dlp сам перенесёт готовые файлы в home
                 "-o", OutputTemplate,
+                // Название плейлиста становится именем папки. Убираем точки и пробелы по краям:
+                // «..» превратилось бы в выход на уровень выше, а «abc.» Windows не позволяет создать.
+                "--replace-in-metadata", "playlist_title", @"^[\s.]+|[\s.]+$", "",
+                "--replace-in-metadata", "playlist_title", "^$", "_",
+                "--windows-filenames",
                 request.WholePlaylist ? "--yes-playlist" : "--no-playlist",
             };
 
             if (!string.IsNullOrWhiteSpace(request.PlaylistItems))
             {
                 args.Add("--playlist-items");
-                args.Add(request.PlaylistItems.Replace(" ", string.Empty));
+                args.Add(request.PlaylistItems);
             }
 
             if (!string.IsNullOrEmpty(_ffmpegLocation))
@@ -259,19 +340,30 @@ namespace VideoDownlader.Services
                 ParseNumber(parts[0]),
                 ParseNumber(parts[1]) ?? ParseNumber(parts[2]),
                 ParseNumber(parts[3]),
-                eta.HasValue ? (int)eta.Value : null);
+                eta is >= 0 and < int.MaxValue ? (int)eta.Value : null);
             return true;
         }
 
         private static double? ParseNumber(string s)
         {
-            // yt-dlp пишет "NA", если значение неизвестно
-            return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+            // yt-dlp пишет "NA", если значение неизвестно; NaN/бесконечность/отрицательные отбрасываем
+            return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) && v >= 0
+                ? v
+                : null;
         }
 
         private static string TitleFromPath(string path, bool isPlaylist)
         {
-            string name = Path.GetFileName(path.Trim().Trim('"'));
+            string name;
+            try
+            {
+                name = Path.GetFileName(path.Trim().Trim('"'));
+            }
+            catch (ArgumentException)
+            {
+                return path;
+            }
+
             if (name.EndsWith(".part", StringComparison.OrdinalIgnoreCase))
                 name = name[..^5];
             name = Path.GetFileNameWithoutExtension(name);
@@ -279,7 +371,7 @@ namespace VideoDownlader.Services
             name = IdSuffixRx.Replace(name, string.Empty);       // " [id]"
             if (isPlaylist)
                 name = IndexPrefixRx.Replace(name, string.Empty); // "3 - "
-            return name;
+            return name.Length > 0 ? name : path;
         }
 
         private sealed class RunState
@@ -304,12 +396,17 @@ namespace VideoDownlader.Services
                 StandardErrorEncoding = Encoding.UTF8
             };
 
-            // Без этого yt-dlp пишет в системной кодировке (cp1251) и кириллица превращается в кракозябры
-            startInfo.ArgumentList.Add("--encoding");
-            startInfo.ArgumentList.Add("utf-8");
+            // --encoding utf-8: без него yt-dlp пишет в системной кодировке (cp1251) и кириллица ломается
+            foreach (var arg in CommonArgs)
+                startInfo.ArgumentList.Add(arg);
             // ArgumentList сам экранирует кавычки и пробелы в ссылках и путях
             foreach (var arg in args)
                 startInfo.ArgumentList.Add(arg);
+
+            // Не даём переменным Python из окружения пользователя влиять на запуск yt-dlp
+            startInfo.Environment.Remove("PYTHONPATH");
+            startInfo.Environment.Remove("PYTHONHOME");
+            startInfo.Environment.Remove("PYTHONSTARTUP");
 
             var process = new Process { StartInfo = startInfo };
             try
@@ -321,6 +418,9 @@ namespace VideoDownlader.Services
                 process.Dispose();
                 throw;
             }
+
+            // Если программа упадёт или её убьют, Windows сама завершит yt-dlp и ffmpeg
+            ChildProcessJob.Attach(process);
             return process;
         }
 
@@ -353,6 +453,10 @@ namespace VideoDownlader.Services
                 if (line.Length == 0)
                     continue;
 
+                // Защита лога от гигантских строк (например, ошибка с дампом HTML-страницы)
+                if (line.Length > MaxLineChars)
+                    line = line[..MaxLineChars] + " …";
+
                 try
                 {
                     onLine(line);
@@ -362,6 +466,51 @@ namespace VideoDownlader.Services
                     Debug.WriteLine("Ошибка обработки вывода yt-dlp: " + ex);
                 }
             }
+        }
+
+        /// <summary>Читает первую строку, не накапливая в памяти больше <paramref name="maxChars"/> символов.</summary>
+        private static async Task<string?> ReadFirstLineAsync(StreamReader reader, int maxChars, CancellationToken cancellationToken)
+        {
+            var sb = new StringBuilder();
+            var buffer = new char[8192];
+            while (true)
+            {
+                int read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+                if (read == 0)
+                    return sb.Length > 0 ? sb.ToString() : null;
+
+                int newline = Array.IndexOf(buffer, '\n', 0, read);
+                if (newline >= 0)
+                {
+                    sb.Append(buffer, 0, newline);
+                    return sb.ToString().TrimEnd('\r');
+                }
+
+                sb.Append(buffer, 0, read);
+                if (sb.Length > maxChars)
+                    throw new InvalidOperationException("слишком большой ответ yt-dlp");
+            }
+        }
+
+        private static async Task<string> ReadLimitedAsync(StreamReader reader, int maxChars)
+        {
+            var sb = new StringBuilder();
+            var buffer = new char[4096];
+            int read;
+            try
+            {
+                while ((read = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) > 0)
+                {
+                    // Хвост важнее начала: ошибка обычно в конце
+                    sb.Append(buffer, 0, read);
+                    if (sb.Length > maxChars)
+                        sb.Remove(0, sb.Length - maxChars);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+            {
+            }
+            return sb.ToString();
         }
 
         private static void KillTree(Process process)

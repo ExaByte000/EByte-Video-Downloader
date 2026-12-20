@@ -18,7 +18,7 @@ namespace VideoDownlader
     public partial class MainWindow : Window
     {
         private const int MaxLogChars = 200_000;
-        private static readonly Regex PlaylistItemsRx = new(@"^[\d\s,:\-]+$", RegexOptions.Compiled);
+        private const int MaxUrlTextChars = 1_000_000;
 
         private readonly IVideoDownloader _downloader;
         private readonly IUrlClassifier _urlClassifier;
@@ -31,6 +31,9 @@ namespace VideoDownlader
         private CancellationTokenSource? _formatsCts;
         private int _logChars;
         private bool _isUpdating;
+        private bool _closing;
+        /// <summary>Ссылка по ID формата: какой ссылке принадлежат форматы, которые сейчас в списке.</summary>
+        private string? _formatsUrl;
 
         public MainWindow()
         {
@@ -54,7 +57,7 @@ namespace VideoDownlader
             // Настройки
             PathTextBox.Text = !string.IsNullOrWhiteSpace(_settings.LastPath)
                 ? _settings.LastPath
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                : DefaultDownloadsFolder();
 
             ParallelComboBox.ItemsSource = new[] { 1, 2, 3, 4 };
             ParallelComboBox.SelectedItem = Math.Clamp(_settings.MaxParallel, 1, 4);
@@ -67,6 +70,9 @@ namespace VideoDownlader
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            if (_settings.LoadWarning != null)
+                _logger.Warn(_settings.LoadWarning);
+
             if (!_downloader.IsAvailable)
                 _logger.Error($"Не найден {_downloader.ExePath}. Положите yt-dlp.exe рядом с программой.");
 
@@ -75,10 +81,18 @@ namespace VideoDownlader
                              "в высоком качестве и конвертация в MP3. Положите ffmpeg.exe рядом с программой.");
 
             // Убираем остатки предыдущих запусков (например, после аварийного закрытия)
-            _ = Task.Run(() => _fileService.CleanupStaleTempFolders(TimeSpan.FromHours(6)));
+            _ = Task.Run(_fileService.CleanupStaleTempFolders);
 
             _logTimer.Start();
             UrlTextBox.Focus();
+        }
+
+        private static string DefaultDownloadsFolder()
+        {
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return string.IsNullOrEmpty(profile)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)
+                : Path.Combine(profile, "Downloads");
         }
 
         // ===================== Ссылки и форматы =====================
@@ -127,12 +141,17 @@ namespace VideoDownlader
         private async void RefreshFormats()
         {
             _formatsCts?.Cancel();
+            _formatsCts?.Dispose();
             _formatsCts = new CancellationTokenSource();
             var token = _formatsCts.Token;
 
             SetQualityOptions(null);
+            _formatsUrl = null;
 
-            var urls = ParseUrls(UrlTextBox.Text, out _);
+            if (UrlTextBox.Text.Length > MaxUrlTextChars)
+                return;
+
+            var urls = UrlInputParser.Parse(UrlTextBox.Text, out _);
             if (urls.Count != 1 || !_downloader.IsAvailable)
                 return;
 
@@ -149,10 +168,18 @@ namespace VideoDownlader
                 _logger.Info("Получаю список форматов…");
 
                 var info = await _downloader.GetMediaInfoAsync(url, token);
-                if (token.IsCancellationRequested)
+                if (token.IsCancellationRequested || _closing)
                     return;
 
+                if (info.IsPlaylist)
+                {
+                    // Канал или плейлист, который по ссылке не распознать: конкретные форматы первого видео тут не к месту
+                    _logger.Info($"«{info.Title ?? url}» — это плейлист или канал. Для него доступны только пресеты качества.");
+                    return;
+                }
+
                 SetQualityOptions(info.Formats.Select(QualityOption.FromFormat).ToList());
+                _formatsUrl = url;
                 string title = string.IsNullOrWhiteSpace(info.Title) ? url : $"«{info.Title}»";
                 _logger.Info(info.Formats.Count > 0
                     ? $"{title}: найдено форматов — {info.Formats.Count}. Они в конце списка «Качество»."
@@ -164,7 +191,7 @@ namespace VideoDownlader
             }
             catch (Exception ex)
             {
-                if (!token.IsCancellationRequested)
+                if (!token.IsCancellationRequested && !_closing)
                     _logger.Warn($"Не удалось получить форматы: {ex.Message}. Можно попробовать скачать с пресетом.");
             }
         }
@@ -189,40 +216,30 @@ namespace VideoDownlader
                                            ?? QualityOption.Default;
         }
 
-        private static List<string> ParseUrls(string? text, out List<string> invalid)
-        {
-            var urls = new List<string>();
-            invalid = new List<string>();
-
-            foreach (var raw in (text ?? string.Empty).Split(new[] { '\r', '\n', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                string candidate = raw.Trim();
-                if (!candidate.Contains("://") && candidate.Contains('.'))
-                    candidate = "https://" + candidate;   // «youtube.com/...» без схемы
-
-                if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
-                    && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
-                    && uri.Host.Contains('.'))
-                {
-                    if (!urls.Contains(candidate))
-                        urls.Add(candidate);
-                }
-                else
-                {
-                    invalid.Add(raw);
-                }
-            }
-
-            return urls;
-        }
-
         // ===================== Загрузка =====================
 
         private void DownloadClick(object sender, RoutedEventArgs e)
         {
-            var urls = ParseUrls(UrlTextBox.Text, out var invalid);
-            foreach (var bad in invalid)
-                _logger.Warn($"Пропущено, это не ссылка: {bad}");
+            if (_closing || _isUpdating)
+                return;
+
+            if (!_downloader.IsAvailable)
+            {
+                _logger.Error($"Не найден {_downloader.ExePath}. Положите yt-dlp.exe рядом с программой.");
+                return;
+            }
+
+            if (UrlTextBox.Text.Length > MaxUrlTextChars)
+            {
+                _logger.Error("Слишком много текста в поле ссылок. Вставьте только ссылки.");
+                return;
+            }
+
+            var urls = UrlInputParser.Parse(UrlTextBox.Text, out var invalid);
+            foreach (var bad in invalid.Take(10))
+                _logger.Warn($"Пропущено, это не ссылка: {Shorten(bad)}");
+            if (invalid.Count > 10)
+                _logger.Warn($"…и ещё {invalid.Count - 10} строк(и), не похожих на ссылки.");
 
             if (urls.Count == 0)
             {
@@ -230,32 +247,17 @@ namespace VideoDownlader
                 return;
             }
 
-            string destination = PathTextBox.Text.Trim();
-            if (string.IsNullOrWhiteSpace(destination))
+            if (!DestinationValidator.TryPrepare(PathTextBox.Text, out string destination, out string? pathError, out string? pathWarning))
             {
-                _logger.Error("Выберите папку загрузки.");
+                _logger.Error(pathError!);
                 return;
             }
+            if (pathWarning != null)
+                _logger.Warn(pathWarning);
 
-            try
+            if (!PlaylistItemsParser.TryNormalize(PlaylistItemsTextBox.Text, out string? playlistItems, out string? itemsError))
             {
-                destination = Path.GetFullPath(destination);
-                Directory.CreateDirectory(destination);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-            {
-                _logger.Error($"Недоступна папка «{destination}»: {ex.Message}");
-                return;
-            }
-
-            string? playlistItems = PlaylistItemsTextBox.Text.Trim();
-            if (playlistItems.Length == 0)
-            {
-                playlistItems = null;
-            }
-            else if (!PlaylistItemsRx.IsMatch(playlistItems))
-            {
-                _logger.Error("Поле «Элементы»: только цифры, запятые и дефисы, например 1, 3, 5, 7-10.");
+                _logger.Error("Поле «Элементы»: " + itemsError);
                 return;
             }
 
@@ -265,14 +267,37 @@ namespace VideoDownlader
             var quality = FormatsComboBox.SelectedItem as QualityOption ?? QualityOption.Default;
             bool singlePlaylistLink = _urlClassifier.IsPlaylistPage(urls[0])
                                       || (wholePlaylist && _urlClassifier.HasPlaylistParameter(urls[0]));
-            if (!quality.IsPreset && (urls.Count > 1 || singlePlaylistLink))
-                quality = QualityOption.Default;   // конкретный формат относится только к одному видео
+            // Конкретный формат относится только к тому видео, для которого он получен
+            if (!quality.IsPreset && (urls.Count > 1 || singlePlaylistLink || _formatsUrl != urls[0]))
+            {
+                _logger.Warn("Выбранный конкретный формат относится к другому видео — использую «Лучшее качество».");
+                quality = QualityOption.Default;
+            }
 
+            if (urls.Count > _queue.FreeSlots)
+            {
+                _logger.Error($"В очереди может быть не больше {DownloadQueue.MaxItems} активных загрузок. " +
+                              $"Сейчас свободно мест: {_queue.FreeSlots}, а ссылок: {urls.Count}.");
+                return;
+            }
+
+            int added = 0, duplicates = 0;
             foreach (var url in urls)
-                _queue.Enqueue(new DownloadRequest(url, destination, quality, wholePlaylist, playlistItems));
+            {
+                var request = new DownloadRequest(url, destination, quality, wholePlaylist, playlistItems);
+                if (_queue.IsDuplicate(request))
+                {
+                    duplicates++;
+                    continue;
+                }
+                _queue.Enqueue(request);
+                added++;
+            }
 
-            if (urls.Count > 1)
-                _logger.Info($"Добавлено в очередь: {urls.Count}");
+            if (duplicates > 0)
+                _logger.Warn($"Уже в очереди, пропущено: {duplicates}.");
+            if (added > 1)
+                _logger.Info($"Добавлено в очередь: {added}");
             if (playlistItems != null)
                 _logger.Info($"Выбраны видео плейлиста: {playlistItems}");
 
@@ -312,7 +337,7 @@ namespace VideoDownlader
 
         private async void UpdateClick(object sender, RoutedEventArgs e)
         {
-            if (_queue.HasActive || _isUpdating)
+            if (_queue.HasActive || _isUpdating || _closing)
                 return;
 
             _isUpdating = true;
@@ -324,7 +349,8 @@ namespace VideoDownlader
                 if (code == 0)
                     _logger.Info("yt-dlp обновлён (или уже был последней версии).");
                 else
-                    _logger.Error($"Не удалось обновить yt-dlp (код {code}).");
+                    _logger.Error($"Не удалось обновить yt-dlp (код {code}). Если программа лежит в Program Files, " +
+                                  "у неё может не быть прав на замену файла — перенесите её в другую папку.");
             }
             catch (Exception ex)
             {
@@ -333,7 +359,8 @@ namespace VideoDownlader
             finally
             {
                 _isUpdating = false;
-                UpdateUiState();
+                if (!_closing)
+                    UpdateUiState();
             }
         }
 
@@ -343,8 +370,16 @@ namespace VideoDownlader
             {
                 Title = "Выберите папку загрузки"
             };
-            if (Directory.Exists(PathTextBox.Text))
-                dlg.InitialDirectory = PathTextBox.Text;
+            try
+            {
+                string current = Environment.ExpandEnvironmentVariables(PathTextBox.Text.Trim().Trim('"'));
+                if (Path.IsPathFullyQualified(current) && Directory.Exists(current))
+                    dlg.InitialDirectory = current;
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException)
+            {
+                // некорректный путь в поле — просто открываем диалог без начальной папки
+            }
 
             if (dlg.ShowDialog(this) == true)
                 PathTextBox.Text = dlg.FolderName;
@@ -352,19 +387,42 @@ namespace VideoDownlader
 
         private void OpenFolderClick(object sender, RoutedEventArgs e)
         {
-            string path = PathTextBox.Text.Trim();
-            if (!Directory.Exists(path))
+            string path = Environment.ExpandEnvironmentVariables(PathTextBox.Text.Trim().Trim('"'));
+            bool exists;
+            try
+            {
+                exists = Path.IsPathFullyQualified(path) && Directory.Exists(path);
+            }
+            catch (ArgumentException)
+            {
+                exists = false;
+            }
+
+            if (!exists)
             {
                 _logger.Warn($"Папка «{path}» не существует.");
                 return;
             }
-            Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path } })?.Dispose();
+
+            try
+            {
+                // Полный путь к explorer.exe: не запускаем случайный explorer.exe из текущей папки или PATH
+                string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                Process.Start(new ProcessStartInfo(explorer) { ArgumentList = { Path.GetFullPath(path) } })?.Dispose();
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                _logger.Error("Не удалось открыть папку: " + ex.Message);
+            }
         }
 
         // ===================== Состояние UI =====================
 
         private void UpdateUiState()
         {
+            if (_closing)
+                return;
+
             bool active = _queue.HasActive;
             DownloadButton.IsEnabled = _downloader.IsAvailable && !_isUpdating;
             CancelAllButton.IsEnabled = active;
@@ -418,6 +476,15 @@ namespace VideoDownlader
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
+            if (_isUpdating)
+            {
+                MessageBox.Show(this, "Идёт обновление yt-dlp. Дождитесь его завершения (обычно это несколько секунд), " +
+                                      "иначе файл yt-dlp.exe может повредиться.",
+                    "Video Downloader", MessageBoxButton.OK, MessageBoxImage.Information);
+                e.Cancel = true;
+                return;
+            }
+
             if (_queue.HasActive)
             {
                 var answer = MessageBox.Show(this,
@@ -428,10 +495,11 @@ namespace VideoDownlader
                     e.Cancel = true;
                     return;
                 }
-                // Отмена синхронно убивает процессы yt-dlp и ffmpeg
-                _queue.CancelAll();
             }
 
+            _closing = true;
+            // Отмена синхронно убивает процессы yt-dlp и ffmpeg и запрещает запуск новых
+            _queue.Shutdown();
             _formatsCts?.Cancel();
             _logTimer.Stop();
 
@@ -443,5 +511,7 @@ namespace VideoDownlader
 
             base.OnClosing(e);
         }
+
+        private static string Shorten(string s, int max = 80) => s.Length <= max ? s : s[..max] + "…";
     }
 }
