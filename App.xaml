@@ -215,7 +215,7 @@
             <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
             <!-- <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}"/> -->
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="Padding" Value="18,7"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
 
@@ -226,7 +226,9 @@
                     Background="{TemplateBinding Background}"
                     CornerRadius="2">
 
+                            <!-- Margin = Padding: раньше шаблон игнорировал Padding, и текст упирался в края -->
                             <ContentPresenter
+                        Margin="{TemplateBinding Padding}"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"/>
                         </Border>
@@ -244,6 +246,40 @@
                                 <Setter Property="Opacity" Value="0.5"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ====== Всплывающие подсказки (ToolTip) ======
+             Стандартная подсказка Windows светлая, а глобальный стиль TextBlock делает текст светлым —
+             получался белый текст на белом фоне. Делаем подсказку в тёмных тонах приложения. -->
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="{StaticResource BgSecondaryBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrushDark}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="HasDropShadow" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}"
+                                CornerRadius="4">
+                            <!-- Длинные подсказки переносятся, а не растягиваются на весь экран -->
+                            <ContentPresenter MaxWidth="420">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap"/>
+                                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>

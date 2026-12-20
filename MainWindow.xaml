@@ -8,7 +8,7 @@
         Icon="Resources/download.ico"
         Title="Video Downloader"
         MinHeight="560"
-        MinWidth="640"
+        MinWidth="790"
         Width="880"
         Height="760"
         WindowStartupLocation="CenterScreen"
@@ -239,34 +239,45 @@
         </Border>
 
         <!-- ====== Кнопки ====== -->
-        <DockPanel Grid.Row="4" Margin="0,12,0,0" LastChildFill="False">
+        <!-- Все колонки с кнопками в одной SharedSizeGroup: ширина каждой = ширине самой длинной кнопки -->
+        <Grid Grid.Row="4" Margin="0,12,0,0" Grid.IsSharedSizeScope="True">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="ActionButton"/>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="ActionButton"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="ActionButton"/>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="ActionButton"/>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="ActionButton"/>
+            </Grid.ColumnDefinitions>
+
             <Button x:Name="UpdateButton"
-                    DockPanel.Dock="Left"
+                    Grid.Column="0"
                     Content="Обновить yt-dlp"
                     Margin="0,0,8,0"
                     Click="UpdateClick"
                     ToolTip="Сайты часто меняются — если загрузки перестали работать, сначала обновите yt-dlp"/>
             <Button x:Name="OpenFolderButton"
-                    DockPanel.Dock="Left"
+                    Grid.Column="1"
                     Content="Открыть папку"
+                    Margin="0,0,8,0"
                     Click="OpenFolderClick"/>
 
-            <Button x:Name="DownloadButton"
-                    DockPanel.Dock="Right"
-                    Content="Скачать"
-                    MinWidth="120"
-                    Click="DownloadClick"/>
-            <Button x:Name="CancelAllButton"
-                    DockPanel.Dock="Right"
-                    Content="Отменить всё"
-                    Margin="0,0,8,0"
-                    Click="CancelAllClick"/>
             <Button x:Name="ClearButton"
-                    DockPanel.Dock="Right"
+                    Grid.Column="3"
                     Content="Очистить готовые"
-                    Margin="0,0,8,0"
+                    Margin="8,0,0,0"
                     Click="ClearFinishedClick"/>
-        </DockPanel>
+            <Button x:Name="CancelAllButton"
+                    Grid.Column="4"
+                    Content="Отменить всё"
+                    Margin="8,0,0,0"
+                    Click="CancelAllClick"/>
+            <Button x:Name="DownloadButton"
+                    Grid.Column="5"
+                    Content="Скачать"
+                    Margin="8,0,0,0"
+                    Click="DownloadClick"/>
+        </Grid>
 
         <!-- ====== Всплывающая справка ====== -->
         <Popup x:Name="HelpPopup"
