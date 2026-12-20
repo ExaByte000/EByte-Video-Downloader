@@ -32,6 +32,9 @@ namespace VideoDownlader.Services
         /// <summary>Состав или состояние очереди изменились (для обновления кнопок).</summary>
         public event EventHandler? Changed;
 
+        /// <summary>Загрузка завершилась (успешно, с ошибкой или отменой). Вызывается в UI-потоке.</summary>
+        public event EventHandler<DownloadItem>? ItemFinished;
+
         public ObservableCollection<DownloadItem> Items { get; } = new();
 
         public int MaxParallel
@@ -186,6 +189,8 @@ namespace VideoDownlader.Services
             finally
             {
                 _running--;
+                if (!_shuttingDown)
+                    ItemFinished?.Invoke(this, item);
                 Pump();
             }
         }

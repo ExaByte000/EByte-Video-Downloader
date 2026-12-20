@@ -12,17 +12,14 @@ using VideoDownlader.Models;
 namespace VideoDownlader.Services
 {
     /// <summary>
-    /// История загрузок и лог между запусками. Файлы лежат рядом с настройками:
-    /// %LOCALAPPDATA%\VideoDownlader\history.json и log.txt.
+    /// История загрузок между запусками: %LOCALAPPDATA%\VideoDownlader\history.json.
+    /// Лог пишет FileLogger — в папку logs рядом с программой.
     /// Любая ошибка чтения/записи не мешает работе программы — в худшем случае история начнётся заново.
     /// </summary>
     public sealed class HistoryStore
     {
         /// <summary>Сколько последних записей истории хранить.</summary>
         public const int MaxHistoryItems = 300;
-
-        /// <summary>Сколько последних символов лога хранить (≈ несколько тысяч строк).</summary>
-        public const int MaxLogChars = 200_000;
 
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
@@ -32,11 +29,9 @@ namespace VideoDownlader.Services
 
         private readonly string _folder;
         private readonly string _historyFile;
-        private readonly string _logFile;
-        private readonly object _logSync = new();
 
         public HistoryStore()
-            : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VideoDownlader"))
+            : this(AppPaths.DataFolder)
         {
         }
 
@@ -44,7 +39,6 @@ namespace VideoDownlader.Services
         {
             _folder = folder;
             _historyFile = Path.Combine(folder, "history.json");
-            _logFile = Path.Combine(folder, "log.txt");
         }
 
         // ===================== История =====================
@@ -107,83 +101,7 @@ namespace VideoDownlader.Services
             WriteAtomic(_historyFile, JsonSerializer.Serialize(entries, JsonOptions));
         }
 
-        // ===================== Лог =====================
-
-        /// <summary>Читает сохранённый лог (только хвост, если файл разросся).</summary>
-        public string LoadLog()
-        {
-            try
-            {
-                if (!File.Exists(_logFile))
-                    return string.Empty;
-
-                string text = File.ReadAllText(_logFile, Encoding.UTF8);
-                if (text.Length > MaxLogChars)
-                {
-                    text = TrimToTail(text, MaxLogChars);
-                    WriteAtomic(_logFile, text);   // заодно ужимаем сам файл
-                }
-                return text;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Debug.WriteLine("Не удалось прочитать лог: " + ex.Message);
-                return string.Empty;
-            }
-        }
-
-        /// <summary>Дописывает строки лога в файл сразу — так лог не теряется даже при аварийном закрытии.</summary>
-        public void AppendLog(string text)
-        {
-            if (string.IsNullOrEmpty(text))
-                return;
-
-            lock (_logSync)
-            {
-                try
-                {
-                    Directory.CreateDirectory(_folder);
-                    File.AppendAllText(_logFile, text, Encoding.UTF8);
-
-                    // Не даём файлу расти бесконечно: при двойном превышении оставляем последнюю половину лимита
-                    var info = new FileInfo(_logFile);
-                    if (info.Length > MaxLogChars * 4L)
-                        WriteAtomic(_logFile, TrimToTail(File.ReadAllText(_logFile, Encoding.UTF8), MaxLogChars));
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    Debug.WriteLine("Не удалось записать лог: " + ex.Message);
-                }
-            }
-        }
-
-        public void ClearLog()
-        {
-            lock (_logSync)
-            {
-                try
-                {
-                    if (File.Exists(_logFile))
-                        File.Delete(_logFile);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    Debug.WriteLine("Не удалось очистить лог: " + ex.Message);
-                }
-            }
-        }
-
         // ===================== Служебное =====================
-
-        /// <summary>Оставляет последние maxChars символов, начиная с целой строки.</summary>
-        public static string TrimToTail(string text, int maxChars)
-        {
-            if (text.Length <= maxChars)
-                return text;
-            int start = text.Length - maxChars;
-            int newline = text.IndexOf('\n', start);
-            return newline >= 0 ? text[(newline + 1)..] : text[start..];
-        }
 
         private void WriteAtomic(string file, string content)
         {

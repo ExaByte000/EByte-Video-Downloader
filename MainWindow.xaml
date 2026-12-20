@@ -7,325 +7,389 @@
         mc:Ignorable="d"
         Icon="Resources/download.ico"
         Title="Video Downloader"
-        MinHeight="560"
-        MinWidth="790"
-        Width="880"
-        Height="760"
+        MinHeight="520"
+        MinWidth="720"
+        Width="860"
+        Height="700"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgMainBrush}">
-    <Grid Margin="20">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*" MinHeight="120"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="150" MinHeight="60"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <!-- ====== Форма ====== -->
-        <Grid Grid.Row="0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
+    <Grid>
+        <Grid Margin="20,16,20,16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- Ссылки -->
-            <TextBlock Text="Ссылки:" VerticalAlignment="Top" Margin="0,6,0,0"/>
-            <Grid Grid.Column="1"
-                  Grid.ColumnSpan="2"
-                  Margin="10,0,0,10">
-                <TextBox x:Name="UrlTextBox"
-                         Height="84"
-                         AcceptsReturn="True"
-                         TextWrapping="NoWrap"
-                         VerticalContentAlignment="Top"
-                         VerticalScrollBarVisibility="Auto"
-                         HorizontalScrollBarVisibility="Auto"
-                         ToolTip="По одной ссылке на строку: видео, плейлисты, каналы"
-                         TextChanged="UrlTextBox_TextChanged"/>
-                <!-- Плейсхолдер: виден, пока поле пустое -->
-                <TextBlock Text="Вставьте одну или несколько ссылок, каждая с новой строки"
-                           Margin="11,5,0,0"
-                           VerticalAlignment="Top"
-                           HorizontalAlignment="Left"
-                           IsHitTestVisible="False">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource PlaceholderTextStyle}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Text.Length, ElementName=UrlTextBox}" Value="0">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
+            <!-- ====== Форма ====== -->
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Ссылки -->
+                <TextBlock Text="Ссылки:" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                <Grid Grid.Column="1" Margin="12,0,0,0">
+                    <TextBox x:Name="UrlTextBox"
+                             Height="72"
+                             AcceptsReturn="True"
+                             TextWrapping="NoWrap"
+                             VerticalContentAlignment="Top"
+                             VerticalScrollBarVisibility="Auto"
+                             HorizontalScrollBarVisibility="Auto"
+                             ToolTip="По одной ссылке на строку: видео, плейлисты, каналы"
+                             TextChanged="UrlTextBox_TextChanged"/>
+                    <TextBlock Text="Вставьте одну или несколько ссылок, каждая с новой строки"
+                               Margin="11,5,0,0"
+                               VerticalAlignment="Top"
+                               HorizontalAlignment="Left"
+                               IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource PlaceholderTextStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text.Length, ElementName=UrlTextBox}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+
+                <!-- Статус ссылки: «получаю форматы…», «найдено N форматов», «это плейлист…». Не ошибка, а подсказка. -->
+                <StackPanel x:Name="LinkStatusPanel"
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Orientation="Horizontal"
+                            Margin="14,5,0,0"
+                            Visibility="Collapsed">
+                    <ProgressBar x:Name="LinkStatusSpinner"
+                                 Width="16"
+                                 Height="4"
+                                 IsIndeterminate="True"
+                                 Foreground="#3FA34D"
+                                 Background="{StaticResource BgControlBrush}"
+                                 BorderThickness="0"
+                                 Margin="0,0,8,0"
+                                 VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LinkStatusText"
+                               FontSize="12"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+
+                <!-- Качество + аудио -->
+                <TextBlock Grid.Row="2" Text="Качество:" Margin="0,10,0,0"/>
+                <Grid Grid.Row="2" Grid.Column="1" Margin="12,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="FormatsComboBox"
+                              MaxDropDownHeight="400"
+                              ToolTip="Для одной ссылки на видео в конце списка появятся его конкретные форматы"/>
+                    <StackPanel x:Name="AudioPanel"
+                                Grid.Column="1"
+                                Orientation="Horizontal"
+                                Margin="12,0,0,0"
+                                Visibility="Collapsed">
+                        <TextBlock Text="Аудио:"/>
+                        <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="audio" Click="HelpClick"/>
+                        <ComboBox x:Name="AudioComboBox"
+                                  MinWidth="200"
+                                  MaxDropDownHeight="400"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Папка -->
+                <TextBlock Grid.Row="3" Text="Папка:" Margin="0,10,0,0"/>
+                <Grid Grid.Row="3" Grid.Column="1" Margin="12,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="PathTextBox"/>
+                    <Button x:Name="FileButton"
+                            Grid.Column="1"
+                            Content="Выбрать…"
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="12,4"
+                            Margin="6,0,0,0"
+                            Click="FileButtonClick"
+                            ToolTip="Выбрать папку для сохранения"/>
+                    <Button x:Name="OpenFolderButton"
+                            Grid.Column="2"
+                            Content="Открыть"
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="12,4"
+                            Margin="6,0,0,0"
+                            Click="OpenFolderClick"
+                            ToolTip="Открыть папку в Проводнике"/>
+                </Grid>
+
+                <!-- Плейлисты + параллельность — одной строкой -->
+                <WrapPanel Grid.Row="4" Grid.Column="1" Margin="12,10,0,0">
+                    <CheckBox x:Name="WholePlaylistCheckBox"
+                              Content="Весь плейлист"
+                              ToolTip="Для ссылок вида watch?v=...&amp;list=...: скачать весь плейлист, а не одно видео. Ссылки на сам плейлист и канал скачиваются целиком всегда."
+                              Margin="0,0,20,0"
+                              Checked="WholePlaylist_Changed"
+                              Unchecked="WholePlaylist_Changed"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,20,0">
+                        <TextBlock Text="Элементы:"/>
+                        <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="items" Click="HelpClick"/>
+                        <Grid>
+                            <TextBox x:Name="PlaylistItemsTextBox"
+                                     Width="90"
+                                     TextChanged="PlaylistItems_TextChanged"/>
+                            <TextBlock Text="1, 2, 3-6"
+                                       Margin="11,0,0,0"
+                                       HorizontalAlignment="Left"
+                                       IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource PlaceholderTextStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text.Length, ElementName=PlaylistItemsTextBox}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Одновременно:"/>
+                        <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="parallel" Click="HelpClick"/>
+                        <ComboBox x:Name="ParallelComboBox"
+                                  Width="60"
+                                  SelectionChanged="ParallelComboBox_SelectionChanged"/>
+                    </StackPanel>
+                </WrapPanel>
             </Grid>
 
-            <!-- Качество -->
-            <TextBlock Grid.Row="1" Text="Качество:" Margin="0,0,0,10"/>
-            <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="10,0,0,10">
+            <!-- ====== Очередь ====== -->
+            <ListBox x:Name="QueueList"
+                     Grid.Row="1"
+                     Margin="0,14,0,0"
+                     Background="{StaticResource BgSecondaryBrush}"
+                     BorderBrush="{StaticResource BorderBrushDark}"
+                     BorderThickness="1"
+                     HorizontalContentAlignment="Stretch"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.ScrollUnit="Pixel">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border Padding="10,6"
+                                            Background="Transparent"
+                                            BorderBrush="{StaticResource BorderBrushDark}"
+                                            BorderThickness="0,0,0,1">
+                                        <ContentPresenter/>
+                                    </Border>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type models:DownloadItem}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="{Binding DisplayTitle, Mode=OneWay}"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Request.Url, Mode=OneWay}"/>
+                                <TextBlock Text="{Binding Details, Mode=OneWay}"
+                                           FontSize="12"
+                                           Margin="0,2,0,0"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Details, Mode=OneWay}"/>
+                            </StackPanel>
+                            <ProgressBar Grid.Column="1"
+                                         Height="8"
+                                         Margin="12,0"
+                                         Minimum="0"
+                                         Maximum="100"
+                                         Value="{Binding ProgressValue, Mode=OneWay}"
+                                         IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}"
+                                         Foreground="#3FA34D"
+                                         Background="{StaticResource BgControlBrush}"
+                                         BorderThickness="0"/>
+                            <Button Grid.Column="2"
+                                    Content="✕"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Width="30"
+                                    Height="26"
+                                    Padding="0"
+                                    Click="ItemButton_Click"
+                                    ToolTip="Отменить загрузку или убрать из списка"/>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="EmptyQueueHint"
+                       Grid.Row="1"
+                       Margin="0,14,0,0"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       TextAlignment="Center"
+                       IsHitTestVisible="False"
+                       Foreground="{StaticResource TextSecondaryBrush}"
+                       Text="Здесь появятся загрузки. Вставьте ссылки и нажмите «Скачать»."/>
+
+            <!-- ====== Нижняя панель ====== -->
+            <Grid Grid.Row="2" Margin="0,12,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <ComboBox x:Name="FormatsComboBox"
-                          MaxDropDownHeight="400"
-                          ToolTip="Для одной ссылки на видео в конце списка появятся его конкретные форматы"/>
-                <!-- Аудиодорожка: появляется, только если у видео несколько языков (автодубляж YouTube) -->
-                <StackPanel x:Name="AudioPanel"
-                            Grid.Column="1"
-                            Orientation="Horizontal"
-                            Margin="12,0,0,0"
-                            Visibility="Collapsed">
-                    <TextBlock Text="Аудио:"/>
-                    <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="audio" Click="HelpClick"/>
-                    <ComboBox x:Name="AudioComboBox"
-                              MinWidth="210"
-                              MaxDropDownHeight="400"/>
-                </StackPanel>
+
+                <!-- Вход в YouTube: компактно, слева. DockPanel ограничивает ширину колонкой,
+                     поэтому в узком окне зелёная строка сокращается с «…», а не залезает под кнопки -->
+                <DockPanel VerticalAlignment="Center" LastChildFill="True" ClipToBounds="True">
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                    <TextBlock Text="YouTube:" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="AccountStatusText" FontSize="12" Text="вход не выполнен" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <Button x:Name="SignInButton"
+                            Style="{StaticResource LinkButton}"
+                            Content="Войти"
+                            Margin="8,0,0,0"
+                            ToolTip="🔒 Пароль вводится на странице Google — программа его не видит. Данные входа хранятся только на этом компьютере в зашифрованном виде и никуда не отправляются."
+                            Click="SignInClick"/>
+                    <Button x:Name="SignOutButton"
+                            Style="{StaticResource LinkButton}"
+                            Content="Выйти"
+                            Margin="10,0,0,0"
+                            Visibility="Collapsed"
+                            ToolTip="Полностью удалить сохранённые данные входа с этого компьютера"
+                            Click="SignOutClick"/>
+                    <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="account" Click="HelpClick" Margin="8,0,0,0"
+                            ToolTip="Безопасно ли входить? Нажмите, чтобы узнать"/>
+                    </StackPanel>
+                    <TextBlock x:Name="AccountSafetyText"
+                               FontSize="12"
+                               Margin="4,0,0,0"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="#7FBF7F"
+                               Text="🔒 пароль не виден программе, данные только на вашем ПК"
+                               ToolTip="Куки входа зашифрованы средствами Windows и никуда не отправляются: программа общается только с YouTube, как обычный браузер. Расшифровать их можно только под вашей учётной записью Windows на этом компьютере."/>
+                </DockPanel>
+
+                <!-- Редкие действия — в меню «⋯» -->
+                <Button x:Name="MoreButton"
+                        Grid.Column="1"
+                        Content="⋯"
+                        Style="{StaticResource SecondaryButton}"
+                        Width="42"
+                        Padding="0,4"
+                        FontSize="16"
+                        Margin="12,0,8,0"
+                        ToolTip="Ещё: обновить yt-dlp, отменить всё, очистить готовые, открыть лог"
+                        Click="MoreClick">
+                    <Button.ContextMenu>
+                        <ContextMenu x:Name="MoreMenu">
+                            <MenuItem x:Name="CancelAllMenuItem" Header="Отменить все загрузки" Click="CancelAllClick"/>
+                            <MenuItem x:Name="ClearMenuItem" Header="Очистить завершённые" Click="ClearFinishedClick"/>
+                            <Separator/>
+                            <MenuItem x:Name="UpdateMenuItem" Header="Обновить yt-dlp" Click="UpdateClick"
+                                      ToolTip="Сайты часто меняются — если загрузки перестали работать, сначала обновите yt-dlp"/>
+                            <MenuItem Header="Открыть лог" Click="OpenLogClick"/>
+                            <MenuItem Header="Открыть папку с логами" Click="OpenLogFolderClick"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+
+                <Button x:Name="DownloadButton"
+                        Grid.Column="2"
+                        Content="Скачать"
+                        MinWidth="140"
+                        Click="DownloadClick"/>
             </Grid>
-
-            <!-- Путь -->
-            <TextBlock Grid.Row="2" Text="Папка:" Margin="0,0,0,10"/>
-            <TextBox x:Name="PathTextBox"
-                     Grid.Row="2"
-                     Grid.Column="1"
-                     Margin="10,0,0,10"/>
-            <Button x:Name="FileButton"
-                    Grid.Row="2"
-                    Grid.Column="2"
-                    Content="..."
-                    Click="FileButtonClick"
-                    Width="40"
-                    Height="30"
-                    Padding="0"
-                    Margin="6,0,0,10"
-                    ToolTip="Выбрать папку"/>
-
-            <!-- Вход в YouTube -->
-            <TextBlock Grid.Row="3" Text="YouTube:" Margin="0,0,0,10"/>
-            <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="10,0,0,10">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock x:Name="AccountStatusText"
-                           Text="вход не выполнен"
-                           Foreground="{StaticResource TextSecondaryBrush}"
-                           Margin="0,0,6,0"/>
-                <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="account" Click="HelpClick" Margin="0,0,12,0"
-                        ToolTip="Безопасно ли входить? Нажмите, чтобы узнать"/>
-                <Button x:Name="SignInButton"
-                        Content="Войти в YouTube"
-                        Padding="14,4"
-                        ToolTip="🔒 Пароль вводится на странице Google — программа его не видит. Данные входа хранятся только на этом компьютере в зашифрованном виде и никуда не отправляются."
-                        Click="SignInClick"/>
-                <Button x:Name="SignOutButton"
-                        Content="Выйти"
-                        Padding="14,4"
-                        Margin="8,0,0,0"
-                        Visibility="Collapsed"
-                        ToolTip="Полностью удалить сохранённые данные входа с этого компьютера"
-                        Click="SignOutClick"/>
-            </StackPanel>
-                <!-- Отдельной строкой: так помещается целиком при любой ширине окна -->
-                <TextBlock x:Name="AccountSafetyText"
-                           Margin="0,5,0,0"
-                           FontSize="12"
-                           TextWrapping="Wrap"
-                           Foreground="#7FBF7F"
-                           Text="🔒 Пароль не виден программе · данные входа хранятся только на вашем ПК"
-                           ToolTip="Куки входа зашифрованы средствами Windows и никуда не отправляются: программа общается только с YouTube, как обычный браузер. Расшифровать их можно только под вашей учётной записью Windows на этом компьютере."/>
-            </StackPanel>
-
-            <!-- Плейлисты и параллельность -->
-            <WrapPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Margin="10,0,0,0">
-                <CheckBox x:Name="WholePlaylistCheckBox"
-                          Content="Весь плейлист, если ссылка на видео из плейлиста"
-                          ToolTip="Скачивать весь плейлист для ссылок вида watch?v=...&amp;list=... Ссылки на плейлист и канал скачиваются целиком всегда. Если в «Элементы» указаны номера, галочка не нужна: скачаются только выбранные видео."
-                          Margin="0,0,20,6"
-                          Checked="WholePlaylist_Changed"
-                          Unchecked="WholePlaylist_Changed"/>
-                <StackPanel Orientation="Horizontal" Margin="0,0,20,6">
-                    <TextBlock Text="Элементы:"/>
-                    <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="items" Click="HelpClick"/>
-                    <Grid>
-                        <TextBox x:Name="PlaylistItemsTextBox"
-                                 Width="90"
-                                 TextChanged="PlaylistItems_TextChanged"/>
-                        <TextBlock Text="1, 2, 3-6"
-                                   Margin="11,0,0,0"
-                                   HorizontalAlignment="Left"
-                                   IsHitTestVisible="False">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource PlaceholderTextStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Text.Length, ElementName=PlaylistItemsTextBox}" Value="0">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Grid>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                    <TextBlock Text="Одновременно:"/>
-                    <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="parallel" Click="HelpClick"/>
-                    <ComboBox x:Name="ParallelComboBox"
-                              Width="60"
-                              SelectionChanged="ParallelComboBox_SelectionChanged"/>
-                </StackPanel>
-            </WrapPanel>
         </Grid>
 
-        <!-- ====== Очередь ====== -->
-        <ListBox x:Name="QueueList"
-                 Grid.Row="1"
-                 Margin="0,10,0,0"
-                 Background="{StaticResource BgSecondaryBrush}"
-                 BorderBrush="{StaticResource BorderBrushDark}"
-                 BorderThickness="1"
-                 HorizontalContentAlignment="Stretch"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                 VirtualizingPanel.IsVirtualizing="True"
-                 VirtualizingPanel.ScrollUnit="Pixel">
-            <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ListBoxItem">
-                                <Border Padding="10,6"
-                                        Background="Transparent"
-                                        BorderBrush="{StaticResource BorderBrushDark}"
-                                        BorderThickness="0,0,0,1">
-                                    <ContentPresenter/>
-                                </Border>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-            </ListBox.ItemContainerStyle>
-            <ListBox.ItemTemplate>
-                <DataTemplate DataType="{x:Type models:DownloadItem}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="160"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="{Binding DisplayTitle, Mode=OneWay}"
-                                       FontWeight="SemiBold"
-                                       TextTrimming="CharacterEllipsis"
-                                       ToolTip="{Binding Request.Url, Mode=OneWay}"/>
-                            <TextBlock Text="{Binding Details, Mode=OneWay}"
-                                       FontSize="12"
-                                       Margin="0,2,0,0"
-                                       Foreground="{StaticResource TextSecondaryBrush}"
-                                       TextTrimming="CharacterEllipsis"
-                                       ToolTip="{Binding Details, Mode=OneWay}"/>
-                        </StackPanel>
-                        <ProgressBar Grid.Column="1"
-                                     Height="8"
-                                     Margin="12,0"
-                                     Minimum="0"
-                                     Maximum="100"
-                                     Value="{Binding ProgressValue, Mode=OneWay}"
-                                     IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}"
-                                     Foreground="#3FA34D"
-                                     Background="{StaticResource BgControlBrush}"
-                                     BorderThickness="0"/>
-                        <Button Grid.Column="2"
-                                Content="✕"
-                                Width="30"
-                                Height="26"
-                                Padding="0"
-                                Click="ItemButton_Click"
-                                ToolTip="Отменить загрузку или убрать из списка"/>
-                    </Grid>
+        <!-- ====== Уведомления: карточки в правом нижнем углу над кнопками ====== -->
+        <ItemsControl x:Name="NoticesHost"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Bottom"
+                      Margin="0,0,20,66"
+                      Width="380">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type models:Notice}">
+                    <Border x:Name="Card"
+                            Margin="0,8,0,0"
+                            Padding="12,9,8,10"
+                            CornerRadius="5"
+                            Background="#2B2B2F"
+                            BorderBrush="{StaticResource BorderBrushDark}"
+                            BorderThickness="1">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.5"/>
+                        </Border.Effect>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <!-- Цветная полоска: зелёная — информация, жёлтая — предупреждение, красная — ошибка -->
+                            <Border x:Name="Stripe" Width="4" CornerRadius="2" Margin="0,0,10,0" Background="#3FA34D"/>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="13" LineHeight="18"/>
+                                <Button x:Name="LogLink"
+                                        Style="{StaticResource LinkButton}"
+                                        Content="Подробнее — в логе"
+                                        HorizontalAlignment="Left"
+                                        Margin="0,4,0,0"
+                                        Visibility="Collapsed"
+                                        Click="OpenLogClick"/>
+                            </StackPanel>
+                            <Button Grid.Column="2"
+                                    Content="✕"
+                                    Style="{StaticResource LinkButton}"
+                                    Foreground="{StaticResource TextSecondaryBrush}"
+                                    VerticalAlignment="Top"
+                                    Margin="8,0,2,0"
+                                    ToolTip="Скрыть"
+                                    Click="DismissNoticeClick"/>
+                        </Grid>
+                    </Border>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Level}" Value="Warning">
+                            <Setter TargetName="Stripe" Property="Background" Value="#D9A441"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Level}" Value="Error">
+                            <Setter TargetName="Stripe" Property="Background" Value="#D9534F"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding ShowLogLink}" Value="True">
+                            <Setter TargetName="LogLink" Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
                 </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
-        <TextBlock x:Name="EmptyQueueHint"
-                   Grid.Row="1"
-                   Margin="0,10,0,0"
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Center"
-                   TextAlignment="Center"
-                   IsHitTestVisible="False"
-                   Foreground="{StaticResource TextSecondaryBrush}"
-                   Text="Очередь пуста. Вставьте ссылки (по одной на строку) и нажмите «Скачать»."/>
-
-        <GridSplitter Grid.Row="2"
-                      Height="8"
-                      HorizontalAlignment="Stretch"
-                      ResizeDirection="Rows"
-                      Background="Transparent"/>
-
-        <!-- ====== Лог ====== -->
-        <Border Grid.Row="3" BorderThickness="1" BorderBrush="{StaticResource BorderBrushDark}">
-            <TextBox x:Name="LogsTextBox"
-                     TextWrapping="Wrap"
-                     VerticalScrollBarVisibility="Auto"
-                     HorizontalScrollBarVisibility="Disabled"
-                     IsReadOnly="True"
-                     IsUndoEnabled="False"
-                     FontFamily="Consolas"
-                     FontSize="12"
-                     Padding="6,2"
-                     Background="Transparent"
-                     BorderThickness="0"
-                     VerticalContentAlignment="Top"/>
-        </Border>
-
-        <!-- ====== Кнопки ====== -->
-        <!-- Все колонки с кнопками в одной SharedSizeGroup: ширина каждой = ширине самой длинной кнопки -->
-        <Grid Grid.Row="4" Margin="0,12,0,0" Grid.IsSharedSizeScope="True">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" SharedSizeGroup="ActionButton"/>
-                <ColumnDefinition Width="Auto" SharedSizeGroup="ActionButton"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto" SharedSizeGroup="ActionButton"/>
-                <ColumnDefinition Width="Auto" SharedSizeGroup="ActionButton"/>
-                <ColumnDefinition Width="Auto" SharedSizeGroup="ActionButton"/>
-            </Grid.ColumnDefinitions>
-
-            <Button x:Name="UpdateButton"
-                    Grid.Column="0"
-                    Content="Обновить yt-dlp"
-                    Margin="0,0,8,0"
-                    Click="UpdateClick"
-                    ToolTip="Сайты часто меняются — если загрузки перестали работать, сначала обновите yt-dlp"/>
-            <Button x:Name="OpenFolderButton"
-                    Grid.Column="1"
-                    Content="Открыть папку"
-                    Margin="0,0,8,0"
-                    Click="OpenFolderClick"/>
-
-            <Button x:Name="ClearButton"
-                    Grid.Column="3"
-                    Content="Очистить готовые"
-                    Margin="8,0,0,0"
-                    Click="ClearFinishedClick"/>
-            <Button x:Name="CancelAllButton"
-                    Grid.Column="4"
-                    Content="Отменить всё"
-                    Margin="8,0,0,0"
-                    Click="CancelAllClick"/>
-            <Button x:Name="DownloadButton"
-                    Grid.Column="5"
-                    Content="Скачать"
-                    Margin="8,0,0,0"
-                    Click="DownloadClick"/>
-        </Grid>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
 
         <!-- ====== Всплывающая справка ====== -->
         <Popup x:Name="HelpPopup"
@@ -340,7 +404,7 @@
                     Padding="12,8"
                     Margin="0,4,8,8">
                 <TextBlock x:Name="HelpText"
-                           MaxWidth="320"
+                           MaxWidth="340"
                            FontSize="12"
                            LineHeight="18"
                            TextWrapping="Wrap"

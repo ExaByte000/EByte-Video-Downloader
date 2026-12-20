@@ -63,7 +63,8 @@ namespace VideoDownlader
         {
             try
             {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VideoDownlader");
+                // Рядом с обычным логом — в папке logs возле программы
+                string dir = VideoDownlader.Services.AppPaths.LogsFolder;
                 Directory.CreateDirectory(dir);
                 string path = Path.Combine(dir, "errors.log");
 
