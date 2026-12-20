@@ -27,6 +27,7 @@ namespace VideoDownlader
         private readonly BufferedLogger _logger = new();
         private readonly DownloadQueue _queue;
         private readonly HistoryStore _history = new();
+        private readonly CookieStore _cookies = new();
         private readonly DispatcherTimer _logTimer;
 
         private CancellationTokenSource? _formatsCts;
@@ -47,7 +48,7 @@ namespace VideoDownlader
             _urlClassifier = new UrlClassifier();
 
             string exePath = Path.Combine(AppContext.BaseDirectory, "yt-dlp.exe");
-            _downloader = new YtDlpVideoDownloader(exePath, FindBundledFfmpeg(), _fileService, _urlClassifier);
+            _downloader = new YtDlpVideoDownloader(exePath, FindBundledFfmpeg(), _fileService, _urlClassifier, _cookies);
 
             _queue = new DownloadQueue(_downloader, _logger);
             // История восстанавливается до подписки на изменения, чтобы не перезаписывать файл при загрузке
@@ -73,6 +74,7 @@ namespace VideoDownlader
             SetQualityOptions(null, QualityOption.FindPreset(_settings.QualityKey) ?? QualityOption.Default);
 
             Loaded += OnLoaded;
+            UpdateAccountState();
             UpdateUiState();
         }
 
@@ -163,6 +165,10 @@ namespace VideoDownlader
                     "Сколько ссылок из очереди скачивается одновременно.\n\n" +
                     "Например, при значении 2: пока качаются первые две ссылки, остальные ждут со статусом «В очереди» и запускаются сами, когда освобождается место.\n\n" +
                     "Видео внутри одного плейлиста скачиваются по очереди.",
+                "account" =>
+                    "Иногда YouTube просит подтвердить, что вы не бот, и не даёт скачивать. Вход в аккаунт это решает.\n\n" +
+                    "Нажмите «Войти в YouTube» — откроется окно входа Google прямо в программе, ваш обычный браузер не нужен.\n\n" +
+                    "Программа не видит пароль: она сохраняет только данные входа (куки) в зашифрованном виде, и прочитать их можно только под вашей учётной записью Windows на этом компьютере. «Выйти» удаляет их.",
                 _ => string.Empty
             };
 
@@ -450,6 +456,44 @@ namespace VideoDownlader
             {
                 _logger.Error("Не удалось открыть папку: " + ex.Message);
             }
+        }
+
+        // ===================== Вход в YouTube =====================
+
+        private void SignInClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var window = new LoginWindow(_cookies) { Owner = this };
+                if (window.ShowDialog() == true)
+                    _logger.Info("Вход в YouTube выполнен. Он будет использоваться для всех загрузок.");
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("Не удалось открыть окно входа: " + ex.Message);
+            }
+            UpdateAccountState();
+        }
+
+        private void SignOutClick(object sender, RoutedEventArgs e)
+        {
+            var answer = MessageBox.Show(this, "Выйти из аккаунта YouTube? Сохранённые данные входа будут удалены с компьютера.",
+                "Video Downloader", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes)
+                return;
+
+            _cookies.SignOut();
+            _logger.Info("Вы вышли из аккаунта YouTube, данные входа удалены.");
+            UpdateAccountState();
+        }
+
+        private void UpdateAccountState()
+        {
+            bool signedIn = _cookies.IsSignedIn;
+            AccountStatusText.Text = signedIn ? "✓ вход выполнен" : "вход не выполнен";
+            AccountStatusText.Foreground = (System.Windows.Media.Brush)FindResource(signedIn ? "TextPrimaryBrush" : "TextSecondaryBrush");
+            SignInButton.Content = signedIn ? "Войти заново" : "Войти в YouTube";
+            SignOutButton.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // ===================== Состояние UI =====================

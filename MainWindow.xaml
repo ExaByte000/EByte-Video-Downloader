@@ -34,6 +34,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <!-- Ссылки -->
@@ -95,8 +96,29 @@
                     Margin="6,0,0,10"
                     ToolTip="Выбрать папку"/>
 
+            <!-- Вход в YouTube -->
+            <TextBlock Grid.Row="3" Text="YouTube:" Margin="0,0,0,10"/>
+            <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
+                        Orientation="Horizontal" Margin="10,0,0,10">
+                <TextBlock x:Name="AccountStatusText"
+                           Text="вход не выполнен"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Margin="0,0,6,0"/>
+                <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="account" Click="HelpClick" Margin="0,0,12,0"/>
+                <Button x:Name="SignInButton"
+                        Content="Войти в YouTube"
+                        Padding="14,4"
+                        Click="SignInClick"/>
+                <Button x:Name="SignOutButton"
+                        Content="Выйти"
+                        Padding="14,4"
+                        Margin="8,0,0,0"
+                        Visibility="Collapsed"
+                        Click="SignOutClick"/>
+            </StackPanel>
+
             <!-- Плейлисты и параллельность -->
-            <WrapPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="10,0,0,0">
+            <WrapPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Margin="10,0,0,0">
                 <CheckBox x:Name="WholePlaylistCheckBox"
                           Content="Весь плейлист, если ссылка на видео из плейлиста"
                           ToolTip="Скачивать весь плейлист для ссылок вида watch?v=...&amp;list=... Ссылки на плейлист и канал скачиваются целиком всегда. Если в «Элементы» указаны номера, галочка не нужна: скачаются только выбранные видео."

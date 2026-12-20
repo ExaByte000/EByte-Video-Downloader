@@ -47,14 +47,18 @@ namespace VideoDownlader.Services
         private readonly IUrlClassifier _urlClassifier;
         private readonly ContainerRules _containerRules = new();
         private readonly string? _ffmpegLocation;
+        private readonly CookieStore? _cookies;
 
         /// <param name="ffmpegLocation">Путь к ffmpeg.exe, если он лежит не в PATH (например, рядом с программой).</param>
-        public YtDlpVideoDownloader(string exePath, string? ffmpegLocation, IFileService fileService, IUrlClassifier urlClassifier)
+        /// <param name="cookies">Вход в YouTube; если сохранён, куки передаются yt-dlp при каждом запуске.</param>
+        public YtDlpVideoDownloader(string exePath, string? ffmpegLocation, IFileService fileService, IUrlClassifier urlClassifier,
+            CookieStore? cookies = null)
         {
             ExePath = exePath ?? throw new ArgumentNullException(nameof(exePath));
             _ffmpegLocation = ffmpegLocation;
             _fileService = fileService ?? throw new ArgumentNullException(nameof(fileService));
             _urlClassifier = urlClassifier ?? throw new ArgumentNullException(nameof(urlClassifier));
+            _cookies = cookies;
         }
 
         public string ExePath { get; }
@@ -77,6 +81,10 @@ namespace VideoDownlader.Services
 
             // --playlist-items 1: даже если ссылка окажется плейлистом, придёт один JSON одной строкой
             var args = new List<string> { "--no-warnings", "--no-playlist", "--playlist-items", "1", "--dump-json", "--", url };
+
+            // Куки нужны и здесь: без них YouTube отвечает «подтвердите, что вы не бот» уже на получении форматов
+            using var cookieFolder = _cookies?.IsSignedIn == true ? _fileService.CreateTempFolder() : null;
+            AddCookieArgs(args, cookieFolder?.Path, insertAt: 0);
 
             // Сайт может «зависнуть» — не ждём бесконечно
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -105,7 +113,7 @@ namespace VideoDownlader.Services
             if (string.IsNullOrWhiteSpace(json))
             {
                 string stderr = await stderrTask.ConfigureAwait(false);
-                throw new InvalidOperationException(ExtractError(stderr) ?? "yt-dlp не вернул данных о видео");
+                throw new InvalidOperationException(Explain(ExtractError(stderr)) ?? "yt-dlp не вернул данных о видео");
             }
 
             JsonDocument doc;
@@ -195,7 +203,7 @@ namespace VideoDownlader.Services
                     : DownloadOutcome.Failed;
 
                 return new DownloadResult(outcome, exitCode, state.ErrorCount,
-                    state.LastError ?? $"yt-dlp завершился с кодом {exitCode}");
+                    Explain(state.LastError) ?? $"yt-dlp завершился с кодом {exitCode}");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -271,12 +279,71 @@ namespace VideoDownlader.Services
                 args.Add(_ffmpegLocation);
             }
 
+            // Куки кладём во временную папку загрузки: файл удалится вместе с ней
+            AddCookieArgs(args, tempFolder, insertAt: args.Count);
+
             args.AddRange(request.Quality.Args);
 
             // "--" защищает от ссылок, начинающихся с "-"
             args.Add("--");
             args.Add(request.Url);
             return args;
+        }
+
+        /// <summary>Если выполнен вход в YouTube — передаёт yt-dlp файл с куки.</summary>
+        private void AddCookieArgs(List<string> args, string? folder, int insertAt)
+        {
+            if (_cookies == null || folder == null)
+                return;
+
+            try
+            {
+                string? cookieFile = _cookies.WriteForYtDlp(folder);
+                if (cookieFile != null)
+                    args.InsertRange(insertAt, new[] { "--cookies", cookieFile });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Debug.WriteLine("Не удалось подготовить куки: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Переводит частые ошибки YouTube на понятный язык с подсказкой, что делать.
+        /// Исходный текст yt-dlp всё равно остаётся в логе.
+        /// </summary>
+        public string? Explain(string? error)
+        {
+            if (string.IsNullOrWhiteSpace(error))
+                return error;
+
+            bool signedIn = _cookies?.IsSignedIn == true;
+
+            if (error.Contains("confirm you", StringComparison.OrdinalIgnoreCase) && error.Contains("not a bot", StringComparison.OrdinalIgnoreCase))
+            {
+                return signedIn
+                    ? "YouTube просит подтвердить, что вы не бот, даже с выполненным входом. Попробуйте войти заново (кнопка «Войти в YouTube») или повторите позже."
+                    : "YouTube просит подтвердить, что вы не бот. Нажмите «Войти в YouTube» и войдите в аккаунт — после этого загрузка заработает.";
+            }
+
+            if (error.Contains("Sign in to confirm your age", StringComparison.OrdinalIgnoreCase)
+                || error.Contains("age-restricted", StringComparison.OrdinalIgnoreCase))
+            {
+                return signedIn
+                    ? "Видео с ограничением по возрасту, а в аккаунте, через который выполнен вход, возраст не подтверждён."
+                    : "Видео с ограничением по возрасту. Нажмите «Войти в YouTube» и войдите в аккаунт, где подтверждён возраст.";
+            }
+
+            if (error.Contains("Private video", StringComparison.OrdinalIgnoreCase))
+                return "Это приватное видео. Скачать его можно, только если войти в аккаунт, которому владелец дал доступ.";
+
+            if (error.Contains("members-only", StringComparison.OrdinalIgnoreCase) || error.Contains("Join this channel", StringComparison.OrdinalIgnoreCase))
+                return "Видео только для спонсоров канала. Нужен вход в аккаунт с оформленным спонсорством.";
+
+            if (error.Contains("HTTP Error 429", StringComparison.OrdinalIgnoreCase))
+                return "YouTube временно ограничил число запросов (ошибка 429). Подождите немного или войдите в аккаунт.";
+
+            return error;
         }
 
         private static void HandleLine(string line, RunState state, IDownloadListener listener)
