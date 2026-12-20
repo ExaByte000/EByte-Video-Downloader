@@ -1,30 +1,70 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using VideoDownlader.Services.Logging;
 
 namespace VideoDownlader.Services
 {
     public interface IVideoDownloader
     {
-        event EventHandler<string>? OutputReceived;
-        event EventHandler<string>? ErrorReceived;
+        /// <summary>Путь к yt-dlp.exe.</summary>
+        string ExePath { get; }
 
-        Task<DownloadResult> DownloadAsync(string url, string destinationFolder, DownloadOptions options, CancellationToken cancellationToken);
+        /// <summary>yt-dlp.exe существует на диске.</summary>
+        bool IsAvailable { get; }
 
         /// <summary>
-        /// Возвращает список доступных форматов/качеств для заданной ссылки.
-        /// Для плейлистов возвращает форматы первой записи (см пояснение).
+        /// Возвращает название и список форматов одного видео.
+        /// Для плейлиста берётся только первая запись (плейлист целиком не загружается).
         /// </summary>
-        Task<IEnumerable<FormatInfo>> GetAvailableFormatsAsync(string url, CancellationToken cancellationToken, DownloadOptions? options = null);
+        Task<MediaInfo> GetMediaInfoAsync(string url, CancellationToken cancellationToken);
 
-        void Cancel();
+        /// <summary>
+        /// Скачивает видео или плейлист. Каждый вызов запускает свой процесс yt-dlp,
+        /// поэтому несколько загрузок могут идти параллельно. Отмена — через токен.
+        /// </summary>
+        Task<DownloadResult> DownloadAsync(DownloadRequest request, IDownloadListener listener, CancellationToken cancellationToken);
+
+        /// <summary>Обновляет yt-dlp.exe (yt-dlp -U). Возвращает код выхода.</summary>
+        Task<int> UpdateAsync(Action<string> onLine, CancellationToken cancellationToken);
     }
 
-    public sealed class DownloadResult
+    /// <summary>Получает события конкретной загрузки. Методы вызываются из фоновых потоков.</summary>
+    public interface IDownloadListener
     {
-        public bool Success { get; init; }
-        public int ExitCode { get; init; }
-        public string? ErrorMessage { get; init; }
+        void OnOutput(string line);
+        void OnPlaylistStarted(string title);
+        void OnPlaylistItem(int index, int count);
+        void OnFileStarted(string title);
+        void OnProgress(DownloadProgress progress);
+        void OnError(string message);
     }
+
+    public sealed record MediaInfo(string? Title, IReadOnlyList<FormatInfo> Formats);
+
+    public sealed record DownloadRequest(
+        string Url,
+        string DestinationFolder,
+        QualityOption Quality,
+        bool WholePlaylist,
+        string? PlaylistItems);
+
+    public sealed record DownloadProgress(double? DownloadedBytes, double? TotalBytes, double? BytesPerSecond, int? EtaSeconds)
+    {
+        public double? Percent => DownloadedBytes is double d && TotalBytes is double t && t > 0
+            ? Math.Clamp(d / t * 100, 0, 100)
+            : null;
+    }
+
+    public enum DownloadOutcome
+    {
+        Success,
+        /// <summary>Плейлист скачан, но часть элементов завершилась ошибкой.</summary>
+        PartialSuccess,
+        Failed,
+        Canceled
+    }
+
+    public sealed record DownloadResult(DownloadOutcome Outcome, int ExitCode, int ErrorCount, string? LastError);
 }

@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+using System;
 using System.IO;
 
 namespace VideoDownlader.Services
@@ -11,7 +10,6 @@ namespace VideoDownlader.Services
         public FileService()
         {
             _baseTempRoot = Path.Combine(Path.GetTempPath(), "VideoDownloader");
-            Directory.CreateDirectory(_baseTempRoot);
         }
 
         public string CreateTempFolder()
@@ -21,50 +19,51 @@ namespace VideoDownlader.Services
             return folder;
         }
 
-        public void MoveFilesToFolder(string tempFolder, string destinationFolder)
+        public void DeleteFolderSafe(string folderPath)
         {
-            if (string.IsNullOrWhiteSpace(tempFolder))
-                throw new ArgumentException("tempFolder is empty", nameof(tempFolder));
-
-            if (string.IsNullOrWhiteSpace(destinationFolder))
-                throw new ArgumentException("destinationFolder is empty", nameof(destinationFolder));
-
-            if (!Directory.Exists(tempFolder))
+            if (string.IsNullOrWhiteSpace(folderPath))
                 return;
 
-            Directory.CreateDirectory(destinationFolder);
-
-            foreach (var file in Directory.GetFiles(tempFolder))
+            // Файлы могут быть ещё ненадолго заняты только что завершённым процессом — пробуем несколько раз
+            for (int attempt = 0; attempt < 3; attempt++)
             {
-                var fileName = Path.GetFileName(file);
-                var targetPath = Path.Combine(destinationFolder, fileName);
-                // Перезаписываем если существует
-                File.Move(file, targetPath, true);
+                try
+                {
+                    if (Directory.Exists(folderPath))
+                        Directory.Delete(folderPath, true);
+                    return;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    System.Threading.Thread.Sleep(300);
+                }
             }
         }
 
-        public void DeleteFolderSafe(string folderPath)
+        public void CleanupStaleTempFolders(TimeSpan olderThan)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(folderPath))
+                if (!Directory.Exists(_baseTempRoot))
                     return;
 
-                if (Directory.Exists(folderPath))
-                    Directory.Delete(folderPath, true);
+                var threshold = DateTime.Now - olderThan;
+                foreach (var dir in Directory.GetDirectories(_baseTempRoot))
+                {
+                    try
+                    {
+                        if (Directory.GetLastWriteTime(dir) < threshold)
+                            Directory.Delete(dir, true);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // папка занята другим экземпляром программы — пропускаем
+                    }
+                }
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // намеренно игнорируем ошибки удаления
             }
-        }
-
-        public IEnumerable<string> GetFiles(string folderPath)
-        {
-            if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
-                return Array.Empty<string>();
-
-            return Directory.GetFiles(folderPath);
         }
     }
 }

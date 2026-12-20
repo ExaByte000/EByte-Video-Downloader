@@ -1,10 +1,15 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Forms;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using VideoDownlader.Models;
 using VideoDownlader.Services;
 using VideoDownlader.Services.Logging;
 
@@ -12,242 +17,396 @@ namespace VideoDownlader
 {
     public partial class MainWindow : Window
     {
-        private readonly IVideoDownloader _downloader;
-        private readonly IFileService _fileService;
-        private readonly ISettingsService _settingsService;
-        private readonly ILogger _logger;
+        private const int MaxLogChars = 200_000;
+        private static readonly Regex PlaylistItemsRx = new(@"^[\d\s,:\-]+$", RegexOptions.Compiled);
 
-        private CancellationTokenSource? _cts;
+        private readonly IVideoDownloader _downloader;
+        private readonly IUrlClassifier _urlClassifier;
+        private readonly IFileService _fileService;
+        private readonly ISettingsService _settings;
+        private readonly BufferedLogger _logger = new();
+        private readonly DownloadQueue _queue;
+        private readonly DispatcherTimer _logTimer;
+
         private CancellationTokenSource? _formatsCts;
-        private bool _isDownloading;
+        private int _logChars;
+        private bool _isUpdating;
 
         public MainWindow()
         {
             InitializeComponent();
 
             _fileService = new FileService();
-            _settingsService = new SettingsService();
-            _logger = new ConsoleLogger(AppendLog);
+            _settings = new SettingsService();
+            _urlClassifier = new UrlClassifier();
 
-            string exePath = System.IO.Path.Combine(AppContext.BaseDirectory, "yt-dlp.exe");
-            _downloader = new YtDlpVideoDownloader(exePath, _fileService);
+            string exePath = Path.Combine(AppContext.BaseDirectory, "yt-dlp.exe");
+            string localFfmpeg = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
+            _downloader = new YtDlpVideoDownloader(exePath, File.Exists(localFfmpeg) ? localFfmpeg : null, _fileService, _urlClassifier);
 
-            _downloader.OutputReceived += (_, s) => Dispatcher.Invoke(() => _logger.AppendOutput(s));
-            _downloader.ErrorReceived += (_, s) => Dispatcher.Invoke(() => _logger.AppendError(s));
+            _queue = new DownloadQueue(_downloader, _logger);
+            _queue.Changed += (_, _) => UpdateUiState();
+            QueueList.ItemsSource = _queue.Items;
 
-            if (!string.IsNullOrEmpty(_settingsService.LastPath))
-                PathTextBox.Text = _settingsService.LastPath;
+            // Лог сбрасывается в TextBox пачками — интерфейс не дёргается на каждую строку yt-dlp
+            _logTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => FlushLog(), Dispatcher);
 
-            Cancel.IsEnabled = false;
+            // Настройки
+            PathTextBox.Text = !string.IsNullOrWhiteSpace(_settings.LastPath)
+                ? _settings.LastPath
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+
+            ParallelComboBox.ItemsSource = new[] { 1, 2, 3, 4 };
+            ParallelComboBox.SelectedItem = Math.Clamp(_settings.MaxParallel, 1, 4);
+            WholePlaylistCheckBox.IsChecked = _settings.WholePlaylist;
+            SetQualityOptions(null, QualityOption.FindPreset(_settings.QualityKey) ?? QualityOption.Default);
+
+            Loaded += OnLoaded;
+            UpdateUiState();
         }
 
-        private async void UrlTextBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+        private void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            if (!_downloader.IsAvailable)
+                _logger.Error($"Не найден {_downloader.ExePath}. Положите yt-dlp.exe рядом с программой.");
+
+            if (!IsFfmpegAvailable())
+                _logger.Warn("ffmpeg не найден (ни рядом с программой, ни в PATH). Без него не работает склейка видео со звуком " +
+                             "в высоком качестве и конвертация в MP3. Положите ffmpeg.exe рядом с программой.");
+
+            // Убираем остатки предыдущих запусков (например, после аварийного закрытия)
+            _ = Task.Run(() => _fileService.CleanupStaleTempFolders(TimeSpan.FromHours(6)));
+
+            _logTimer.Start();
+            UrlTextBox.Focus();
+        }
+
+        // ===================== Ссылки и форматы =====================
+
+        private void UrlTextBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshFormats();
+
+        private void WholePlaylist_Changed(object sender, RoutedEventArgs e)
+        {
+            if (IsLoaded)
+                RefreshFormats();
+        }
+
+        /// <summary>
+        /// Перестраивает список качества. Форматы предыдущей ссылки убираются сразу, а не через задержку —
+        /// иначе можно успеть нажать «Скачать» с чужим ID формата.
+        /// </summary>
+        private async void RefreshFormats()
         {
             _formatsCts?.Cancel();
-            _formatsCts?.Dispose();
             _formatsCts = new CancellationTokenSource();
-
             var token = _formatsCts.Token;
-            string url = UrlTextBox.Text?.Trim() ?? string.Empty;
 
-            if (string.IsNullOrWhiteSpace(url))
-            {
-                FormatsComboBox.ItemsSource = null;
-                FormatsComboBox.IsEnabled = false;
+            SetQualityOptions(null);
+
+            var urls = ParseUrls(UrlTextBox.Text, out _);
+            if (urls.Count != 1 || !_downloader.IsAvailable)
                 return;
-            }
+
+            string url = urls[0];
+            bool isPlaylist = _urlClassifier.IsPlaylistPage(url)
+                              || (WholePlaylistCheckBox.IsChecked == true && _urlClassifier.HasPlaylistParameter(url));
+            if (isPlaylist)
+                return;   // для плейлиста работают только пресеты
 
             try
             {
                 await Task.Delay(700, token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
+                _logger.Info("Получаю список форматов…");
 
-            await LoadFormatsAsync(url, token);
-        }
-
-        private async Task LoadFormatsAsync(string url, CancellationToken cancellationToken)
-        {
-            FormatsComboBox.IsEnabled = false;
-            FormatsComboBox.ItemsSource = null;
-            _logger.Append("Поиск доступных форматов. Подождите немного...");
-
-            try
-            {
-                var formats = await _downloader.GetAvailableFormatsAsync(url, cancellationToken);
-
-                if (formats == null || !formats.Any())
-                {
-                    _logger.Append("Форматы не найдены. Вы можете попробовать скачать видео без выбора формата, но нет гарантий что загрузка пройдет успешно, так как сервис, на которм хранится видео может запрашивать авторизацию для доступа к видео.");
+                var info = await _downloader.GetMediaInfoAsync(url, token);
+                if (token.IsCancellationRequested)
                     return;
-                }
 
-                FormatsComboBox.ItemsSource = formats.ToList();
-                FormatsComboBox.SelectedIndex = 0;
-                FormatsComboBox.IsEnabled = true;
-                _logger.Append($"Найдено {formats.Count()} форматов для загрузки");
+                SetQualityOptions(info.Formats.Select(QualityOption.FromFormat).ToList());
+                string title = string.IsNullOrWhiteSpace(info.Title) ? url : $"«{info.Title}»";
+                _logger.Info(info.Formats.Count > 0
+                    ? $"{title}: найдено форматов — {info.Formats.Count}. Они в конце списка «Качество»."
+                    : $"{title}: список форматов пуст, используйте пресеты.");
             }
             catch (OperationCanceledException)
             {
-                _logger.Append("Поиск форматов отменен.");
+                // ссылка изменилась — нормальная ситуация
             }
             catch (Exception ex)
             {
-                _logger.AppendError($"Не удалось получить форматы: {ex.Message}");
+                if (!token.IsCancellationRequested)
+                    _logger.Warn($"Не удалось получить форматы: {ex.Message}. Можно попробовать скачать с пресетом.");
             }
         }
 
-        private async void DownloadClick(object sender, RoutedEventArgs e)
+        /// <summary>Пресеты + (опционально) форматы конкретного видео. Выбранный пресет сохраняется.</summary>
+        private void SetQualityOptions(IReadOnlyList<QualityOption>? formats, QualityOption? select = null)
         {
-            if (_isDownloading)
+            var current = select ?? FormatsComboBox.SelectedItem as QualityOption;
+
+            // Список уже состоит только из пресетов — не пересоздаём его на каждое нажатие клавиши
+            bool presetsOnly = FormatsComboBox.ItemsSource is List<QualityOption> shown && shown.Count == QualityOption.Presets.Count;
+            if (formats == null && presetsOnly && select == null)
                 return;
 
-            string url = UrlTextBox.Text?.Trim() ?? string.Empty;
-            string destination = PathTextBox.Text?.Trim() ?? string.Empty;
+            var options = new List<QualityOption>(QualityOption.Presets);
+            if (formats != null)
+                options.AddRange(formats);
 
-            if (string.IsNullOrWhiteSpace(url))
+            FormatsComboBox.ItemsSource = options;
+            FormatsComboBox.SelectedItem = options.FirstOrDefault(o => o.Key == current?.Key && o.IsPreset)
+                                           ?? QualityOption.FindPreset(_settings.QualityKey)
+                                           ?? QualityOption.Default;
+        }
+
+        private static List<string> ParseUrls(string? text, out List<string> invalid)
+        {
+            var urls = new List<string>();
+            invalid = new List<string>();
+
+            foreach (var raw in (text ?? string.Empty).Split(new[] { '\r', '\n', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                _logger.AppendError("Пожалуйста, введите URL-адрес");
-                return;
-            }
+                string candidate = raw.Trim();
+                if (!candidate.Contains("://") && candidate.Contains('.'))
+                    candidate = "https://" + candidate;   // «youtube.com/...» без схемы
 
-            if (string.IsNullOrWhiteSpace(destination))
-            {
-                _logger.AppendError("Пожалуйста, выберите папку загрузки");
-                return;
-            }
-
-            SetDownloadingState(true);
-            _logger.Append("Загрузка началась...");
-
-            _cts = new CancellationTokenSource();
-
-            try
-            {
-                var selectedFormat = FormatsComboBox.SelectedItem as FormatInfo;
-                // ИЗМЕНЕНИЕ: Используем новый метод BuildDownloadOptions
-                var options = BuildDownloadOptions(selectedFormat);
-
-                // НОВОЕ: Логирование выбранного формата
-                _logger.Append($"Загрузка формата: {selectedFormat?.ToString() ?? "auto"}");
-                if (selectedFormat != null)
+                if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+                    && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+                    && uri.Host.Contains('.'))
                 {
-                    _logger.Append($"Format ID: {selectedFormat.FormatId}");
-                }
-
-                var result = await _downloader.DownloadAsync(url, destination, options, _cts.Token);
-
-                if (result.Success)
-                {
-                    _logger.Append("Загрузка закончилась успешно.");
+                    if (!urls.Contains(candidate))
+                        urls.Add(candidate);
                 }
                 else
                 {
-                    _logger.AppendError(result.ErrorMessage ?? $"Ошибка загрузки. код ошибки: {result.ExitCode}");
+                    invalid.Add(raw);
                 }
             }
-            catch (OperationCanceledException)
+
+            return urls;
+        }
+
+        // ===================== Загрузка =====================
+
+        private void DownloadClick(object sender, RoutedEventArgs e)
+        {
+            var urls = ParseUrls(UrlTextBox.Text, out var invalid);
+            foreach (var bad in invalid)
+                _logger.Warn($"Пропущено, это не ссылка: {bad}");
+
+            if (urls.Count == 0)
             {
-                _logger.Append("Загрузка отменена");
+                _logger.Error("Вставьте хотя бы одну ссылку.");
+                return;
             }
-            catch (Exception ex)
+
+            string destination = PathTextBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(destination))
             {
-                _logger.AppendError($"Неизвестная ошибка: {ex.Message}");
+                _logger.Error("Выберите папку загрузки.");
+                return;
             }
-            finally
+
+            try
             {
-                SetDownloadingState(false);
-                _cts?.Dispose();
-                _cts = null;
+                destination = Path.GetFullPath(destination);
+                Directory.CreateDirectory(destination);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                _logger.Error($"Недоступна папка «{destination}»: {ex.Message}");
+                return;
+            }
+
+            string? playlistItems = PlaylistItemsTextBox.Text.Trim();
+            if (playlistItems.Length == 0)
+            {
+                playlistItems = null;
+            }
+            else if (!PlaylistItemsRx.IsMatch(playlistItems))
+            {
+                _logger.Error("Поле «Элементы»: укажите номера видео, например 1-10 или 1,3,5-7.");
+                return;
+            }
+
+            var quality = FormatsComboBox.SelectedItem as QualityOption ?? QualityOption.Default;
+            if (!quality.IsPreset && urls.Count > 1)
+                quality = QualityOption.Default;   // конкретный формат относится только к одному видео
+
+            bool wholePlaylist = WholePlaylistCheckBox.IsChecked == true;
+
+            foreach (var url in urls)
+                _queue.Enqueue(new DownloadRequest(url, destination, quality, wholePlaylist, playlistItems));
+
+            if (urls.Count > 1)
+                _logger.Info($"Добавлено в очередь: {urls.Count}");
+
+            if (quality.IsPreset)
+                _settings.QualityKey = quality.Key;
+            _settings.LastPath = destination;
+            PathTextBox.Text = destination;
+
+            // Поле освобождается — можно сразу добавлять следующие ссылки
+            UrlTextBox.Clear();
+            UrlTextBox.Focus();
+        }
+
+        private void ItemButton_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is not DownloadItem item)
+                return;
+
+            if (item.IsActive)
+                _queue.Cancel(item);
+            else
+                _queue.Remove(item);
+        }
+
+        private void CancelAllClick(object sender, RoutedEventArgs e) => _queue.CancelAll();
+
+        private void ClearFinishedClick(object sender, RoutedEventArgs e) => _queue.ClearFinished();
+
+        private void ParallelComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (ParallelComboBox.SelectedItem is int n && _queue != null)
+            {
+                _queue.MaxParallel = n;
+                _settings.MaxParallel = n;
             }
         }
 
-        private DownloadOptions BuildDownloadOptions(FormatInfo? format)
+        private async void UpdateClick(object sender, RoutedEventArgs e)
         {
-            if (format == null)
-                return new DownloadOptions();
+            if (_queue.HasActive || _isUpdating)
+                return;
 
-            // FormatId уже содержит правильный селектор (например "137+140" для комбинации)
-            // или просто ID для готового формата
-            string formatSelector = format.FormatId ?? string.Empty;
-
-            // Если у нас есть финальный контейнер, указываем его
-            string? mergeFormat = format.FinalContainer;
-
-            return new DownloadOptions
+            _isUpdating = true;
+            UpdateUiState();
+            _logger.Info("Обновление yt-dlp…");
+            try
             {
-                SelectedFormatId = formatSelector,
-                MergeOutputFormat = mergeFormat,
-                RecodeVideo = false // обычно не нужна перекодировка
-            };
+                int code = await _downloader.UpdateAsync(line => _logger.Info(line), CancellationToken.None);
+                if (code == 0)
+                    _logger.Info("yt-dlp обновлён (или уже был последней версии).");
+                else
+                    _logger.Error($"Не удалось обновить yt-dlp (код {code}).");
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("Ошибка обновления: " + ex.Message);
+            }
+            finally
+            {
+                _isUpdating = false;
+                UpdateUiState();
+            }
         }
 
         private void FileButtonClick(object sender, RoutedEventArgs e)
         {
-            using var dlg = new FolderBrowserDialog
+            var dlg = new Microsoft.Win32.OpenFolderDialog
             {
-                Description = "Выберите папку загрузки",
-                SelectedPath = PathTextBox.Text
+                Title = "Выберите папку загрузки"
             };
+            if (Directory.Exists(PathTextBox.Text))
+                dlg.InitialDirectory = PathTextBox.Text;
 
-            if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                PathTextBox.Text = dlg.SelectedPath;
+            if (dlg.ShowDialog(this) == true)
+                PathTextBox.Text = dlg.FolderName;
         }
 
-        private void AppendLog(string text)
+        private void OpenFolderClick(object sender, RoutedEventArgs e)
         {
-            if (string.IsNullOrEmpty(text))
+            string path = PathTextBox.Text.Trim();
+            if (!Directory.Exists(path))
+            {
+                _logger.Warn($"Папка «{path}» не существует.");
+                return;
+            }
+            Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path } })?.Dispose();
+        }
+
+        // ===================== Состояние UI =====================
+
+        private void UpdateUiState()
+        {
+            bool active = _queue.HasActive;
+            DownloadButton.IsEnabled = _downloader.IsAvailable && !_isUpdating;
+            CancelAllButton.IsEnabled = active;
+            ClearButton.IsEnabled = _queue.HasFinished;
+            UpdateButton.IsEnabled = _downloader.IsAvailable && !active && !_isUpdating;
+            EmptyQueueHint.Visibility = _queue.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            int running = _queue.RunningCount;
+            int queued = _queue.QueuedCount;
+            Title = running + queued == 0
+                ? "Video Downloader"
+                : $"Video Downloader — загружается: {running}, в очереди: {queued}";
+        }
+
+        private void FlushLog()
+        {
+            string? text = _logger.Drain();
+            if (text == null)
                 return;
 
-            bool isProgressLine = text.StartsWith("[download]") && text.Contains("%");
-
-            if (isProgressLine)
+            if (_logChars > MaxLogChars)
             {
-                var lastNewline = (LogsTextBox.Text ?? "").LastIndexOf(Environment.NewLine);
-                if (lastNewline >= 0)
-                {
-                    string lastLine = LogsTextBox.Text!.Substring(lastNewline + Environment.NewLine.Length);
-                    if (lastLine.StartsWith("[download]"))
-                    {
-                        LogsTextBox.Text = LogsTextBox.Text.Substring(0, lastNewline + Environment.NewLine.Length) + text;
-                        LogsTextBox.CaretIndex = LogsTextBox.Text.Length;
-                        return;
-                    }
-                }
+                // Держим лог ограниченного размера, иначе на длинных плейлистах TextBox начинает тормозить
+                string current = LogsTextBox.Text;
+                int cut = current.IndexOf('\n', current.Length - MaxLogChars / 2);
+                LogsTextBox.Text = cut >= 0 ? current[(cut + 1)..] : string.Empty;
+                _logChars = LogsTextBox.Text.Length;
             }
 
-            LogsTextBox.AppendText((string.IsNullOrEmpty(LogsTextBox.Text) ? "" : Environment.NewLine) + text);
-            LogsTextBox.CaretIndex = LogsTextBox.Text.Length;
+            if (_logChars > 0)
+                text = Environment.NewLine + text;
+
+            LogsTextBox.AppendText(text);
+            _logChars += text.Length;
             LogsTextBox.ScrollToEnd();
+        }
+
+        private bool IsFfmpegAvailable()
+        {
+            if (File.Exists(Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe")))
+                return true;
+
+            var pathVar = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            return pathVar.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                          .Any(dir =>
+                          {
+                              try { return File.Exists(Path.Combine(dir.Trim('"'), "ffmpeg.exe")); }
+                              catch (ArgumentException) { return false; }
+                          });
         }
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
+            if (_queue.HasActive)
+            {
+                var answer = MessageBox.Show(this,
+                    "Загрузки ещё идут. Прервать их и выйти?",
+                    "Video Downloader", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (answer != MessageBoxResult.Yes)
+                {
+                    e.Cancel = true;
+                    return;
+                }
+                // Отмена синхронно убивает процессы yt-dlp и ffmpeg
+                _queue.CancelAll();
+            }
+
+            _formatsCts?.Cancel();
+            _logTimer.Stop();
+
+            _settings.LastPath = PathTextBox.Text.Trim();
+            _settings.WholePlaylist = WholePlaylistCheckBox.IsChecked == true;
+            if (FormatsComboBox.SelectedItem is QualityOption { IsPreset: true } q)
+                _settings.QualityKey = q.Key;
+            _settings.Save();
+
             base.OnClosing(e);
-            _cts?.Cancel();
-            _downloader.Cancel();
-            _settingsService.LastPath = PathTextBox.Text;
-            _settingsService.Save();
-        }
-
-        private void CancelClick(object sender, RoutedEventArgs e)
-        {
-            if (!_isDownloading)
-                return;
-
-            _logger.Append("Отмена загрузки...");
-            _cts?.Cancel();
-            _downloader.Cancel();
-        }
-
-        private void SetDownloadingState(bool isDownloading)
-        {
-            _isDownloading = isDownloading;
-            Download.IsEnabled = !isDownloading;
-            Cancel.IsEnabled = isDownloading;
         }
     }
 }

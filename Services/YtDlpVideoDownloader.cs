@@ -1,10 +1,13 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,570 +15,514 @@ namespace VideoDownlader.Services
 {
     public sealed class YtDlpVideoDownloader : IVideoDownloader
     {
-        public event EventHandler<string>? OutputReceived;
-        public event EventHandler<string>? ErrorReceived;
+        // Строка прогресса содержит только числа: текст в --progress-template yt-dlp пишет в cp1251,
+        // игнорируя --encoding, и кириллица ломается. Названия берём из обычных строк вывода.
+        private const string ProgressPrefix = "@@P ";
+        private const string ProgressTemplate = "download:" + ProgressPrefix +
+            "%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s";
 
-        private readonly string _exePath;
+        // Плейлист — в подпапку с номерами файлов; одиночное видео — прямо в папку назначения
+        // (для него playlist_title пуст и подставляется "."). [id] исключает перезапись видео с одинаковыми
+        // названиями, ограничение длины в байтах — упор в лимит длины пути Windows.
+        private const string OutputTemplate =
+            "%(playlist_title|.).100B/%(playlist_index&{} - |)s%(title).150B [%(id)s].%(ext)s";
+
+        private static readonly Regex PlaylistStartRx = new(@"^\[download\] Downloading playlist: (.+)$", RegexOptions.Compiled);
+        private static readonly Regex PlaylistItemRx = new(@"^\[download\] Downloading item (\d+) of (\d+)", RegexOptions.Compiled);
+        private static readonly Regex DestinationRx = new(@"^\[download\] Destination: (.+)$", RegexOptions.Compiled);
+        private static readonly Regex AlreadyDownloadedRx = new(@"^\[download\] (.+) has already been downloaded", RegexOptions.Compiled);
+        // Служебные сетевые шаги экстракторов ("[youtube] abc: Downloading webpage") — в лог не пишем
+        private static readonly Regex NoiseRx = new(@"^\[(?!info\]|download\])[^\]]+\] (Extracting URL:|[^:]+: Downloading )", RegexOptions.Compiled);
+        private static readonly Regex FormatSuffixRx = new(@"\.f[\w-]+$", RegexOptions.Compiled);
+        private static readonly Regex IdSuffixRx = new(@"\s\[[^\]]+\]$", RegexOptions.Compiled);
+        private static readonly Regex IndexPrefixRx = new(@"^\d+ - ", RegexOptions.Compiled);
+
         private readonly IFileService _fileService;
         private readonly IUrlClassifier _urlClassifier;
-        private readonly ContainerRules _containerRules;
-        private Process? _currentProcess;
-        private readonly object _processLock = new();
+        private readonly ContainerRules _containerRules = new();
+        private readonly string? _ffmpegLocation;
 
-        // Backwards-compatible ctor
-        public YtDlpVideoDownloader(string exePath, IFileService fileService)
-            : this(exePath, fileService, new UrlClassifier())
+        /// <param name="ffmpegLocation">Путь к ffmpeg.exe, если он лежит не в PATH (например, рядом с программой).</param>
+        public YtDlpVideoDownloader(string exePath, string? ffmpegLocation, IFileService fileService, IUrlClassifier urlClassifier)
         {
-        }
-
-        // Preferred ctor for dependency-injection / testing
-        public YtDlpVideoDownloader(string exePath, IFileService fileService, IUrlClassifier urlClassifier)
-        {
-            _exePath = exePath ?? throw new ArgumentNullException(nameof(exePath));
+            ExePath = exePath ?? throw new ArgumentNullException(nameof(exePath));
+            _ffmpegLocation = ffmpegLocation;
             _fileService = fileService ?? throw new ArgumentNullException(nameof(fileService));
             _urlClassifier = urlClassifier ?? throw new ArgumentNullException(nameof(urlClassifier));
-            _containerRules = new ContainerRules();
         }
 
-        public async Task<DownloadResult> DownloadAsync(string url, string destinationFolder, DownloadOptions options, CancellationToken cancellationToken)
+        public string ExePath { get; }
+
+        public bool IsAvailable => File.Exists(ExePath);
+
+        // ===================== Форматы =====================
+
+        public async Task<MediaInfo> GetMediaInfoAsync(string url, CancellationToken cancellationToken)
         {
-            var swTotal = Stopwatch.StartNew();
-            Debug.WriteLine($"[DBG] DownloadAsync start: url='{Shorten(url)}'");
-
             if (string.IsNullOrWhiteSpace(url))
-                return new DownloadResult { Success = false, ErrorMessage = "Empty URL" };
+                return new MediaInfo(null, Array.Empty<FormatInfo>());
 
-            if (string.IsNullOrWhiteSpace(destinationFolder))
-                return new DownloadResult { Success = false, ErrorMessage = "Empty destination folder" };
+            // --playlist-items 1: даже если ссылка окажется плейлистом, придёт один JSON одной строкой
+            var args = new List<string> { "--no-warnings", "--no-playlist", "--playlist-items", "1", "--dump-json", "--", url };
 
-            bool isYouTube = _urlClassifier.IsYouTubeUrl(url);
-            bool isPlaylist = false;
-            string playlistArg = string.Empty;
-
-            // Проверку плейлиста и флаг --no-playlist применяем ТОЛЬКО для YouTube
-            if (isYouTube)
-            {
-                isPlaylist = _urlClassifier.IsYouTubePlaylist(url);
-                // Если это одиночное видео YouTube, добавляем --no-playlist
-                if (!isPlaylist)
-                {
-                    playlistArg = "--no-playlist ";
-                }
-            }
-
-            string tempFolder = _fileService.CreateTempFolder();
-            bool useExecForPlaylist = options?.MoveFilesPerItemForPlaylists == true && isPlaylist;
-
-            string outputTemplate = Path.Combine(tempFolder, "%(title)s.%(ext)s");
-
-            string formatArg = string.IsNullOrWhiteSpace(options?.SelectedFormatId)
-                ? string.Empty
-                : $"-f \"{options.SelectedFormatId}\" ";
-
-            string execArg = string.Empty;
-            if (useExecForPlaylist)
-            {
-                string escapedDest = destinationFolder.Replace("\"", "\\\"");
-                string execCmd = $"after_move:cmd /c move /Y \\\"%(filepath)s\\\" \\\"{escapedDest}\\\"";
-                execArg = $"--exec \"{execCmd}\" ";
-            }
-
-            string mergeArg = string.Empty;
-            if (!string.IsNullOrWhiteSpace(options?.MergeOutputFormat))
-            {
-                mergeArg = $"--merge-output-format {options.MergeOutputFormat} ";
-                if (options.RecodeVideo)
-                    mergeArg += $"--recode-video {options.MergeOutputFormat} ";
-            }
-
-            string userAgentArg = "--user-agent \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\" ";
-
-            string urlArg = $"\"{url}\"";
-
-            string args = $"{userAgentArg}{execArg}{formatArg}{playlistArg}{mergeArg}-o \"{outputTemplate}\" {urlArg}";
-            Debug.WriteLine($"[DBG] DownloadAsync: cmd='{_exePath} {Shorten(args, 200)}'");
-
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = _exePath,
-                Arguments = args,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8
-            };
-
-            lock (_processLock)
-            {
-                _currentProcess = new Process
-                {
-                    StartInfo = startInfo,
-                    EnableRaisingEvents = true
-                };
-
-                _currentProcess.OutputDataReceived += (_, e) =>
-                {
-                    if (!string.IsNullOrEmpty(e?.Data))
-                        OutputReceived?.Invoke(this, e.Data);
-                };
-
-                _currentProcess.ErrorDataReceived += (_, e) =>
-                {
-                    if (!string.IsNullOrEmpty(e?.Data))
-                        ErrorReceived?.Invoke(this, e.Data);
-                };
-            }
-
+            using var proc = Start(args);
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+            string? json;
             try
             {
-                var swStart = Stopwatch.StartNew();
-                _currentProcess.Start();
-                swStart.Stop();
-                Debug.WriteLine($"[DBG] Process.Start took {swStart.ElapsedMilliseconds} ms");
-            }
-            catch (Exception ex)
-            {
-                _fileService.DeleteFolderSafe(tempFolder);
-                ErrorReceived?.Invoke(this, "[DBG] Ошибка запуска: " + ex.Message);
-                return new DownloadResult { Success = false, ErrorMessage = "Ошибка запуска: " + ex.Message };
-            }
-
-            _currentProcess.BeginOutputReadLine();
-            _currentProcess.BeginErrorReadLine();
-
-            try
-            {
-                var swWait = Stopwatch.StartNew();
-                using (cancellationToken.Register(() => Cancel()))
-                {
-                    await _currentProcess.WaitForExitAsync(cancellationToken);
-                }
-                swWait.Stop();
-                Debug.WriteLine($"[DBG] WaitForExitAsync took {swWait.ElapsedMilliseconds} ms");
-            }
-            catch (OperationCanceledException)
-            {
-                _fileService.DeleteFolderSafe(tempFolder);
-                // отмена — не шлём DBG в UI
-                return new DownloadResult { Success = false, ErrorMessage = "Отменено" };
-            }
-            catch (Exception ex)
-            {
-                _fileService.DeleteFolderSafe(tempFolder);
-                ErrorReceived?.Invoke(this, "Ошибка процесса: " + ex.Message);
-                return new DownloadResult { Success = false, ErrorMessage = "Ошибка процесса: " + ex.Message };
-            }
-
-            int exitCode = _currentProcess.ExitCode;
-            Debug.WriteLine($"[DBG] Process exit code: {exitCode}; total elapsed {swTotal.ElapsedMilliseconds} ms");
-
-            if (exitCode == 0)
-            {
-                try
-                {
-                    if (!useExecForPlaylist)
-                        _fileService.MoveFilesToFolder(tempFolder, destinationFolder);
-
-                    _fileService.DeleteFolderSafe(tempFolder);
-                    return new DownloadResult { Success = true, ExitCode = exitCode };
-                }
-                catch (Exception ex)
-                {
-                    ErrorReceived?.Invoke(this, "Ошибка перемещения файлов: " + ex.Message);
-                    return new DownloadResult { Success = false, ExitCode = exitCode, ErrorMessage = "Ошибка перемещения файлов: " + ex.Message };
-                }
-            }
-            else
-            {
-                _fileService.DeleteFolderSafe(tempFolder);
-                return new DownloadResult { Success = false, ExitCode = exitCode, ErrorMessage = "Процесс завершился с кодом " + exitCode };
-            }
-        }
-
-        public async Task<IEnumerable<FormatInfo>> GetAvailableFormatsAsync(string url, CancellationToken cancellationToken, DownloadOptions? options = null)
-        {
-            var swTotal = Stopwatch.StartNew();
-            Debug.WriteLine($"[DBG] GetAvailableFormatsAsync start: url='{Shorten(url)}'");
-
-            if (string.IsNullOrWhiteSpace(url))
-                return Array.Empty<FormatInfo>();
-
-
-            bool isYouTube = _urlClassifier.IsYouTubeUrl(url);
-            bool isPlaylist = false;
-            string playlistArg = string.Empty;
-
-            // Проверку плейлиста и флаг --no-playlist применяем ТОЛЬКО для YouTube
-            if (isYouTube)
-            {
-                isPlaylist = _urlClassifier.IsYouTubePlaylist(url);
-                // Если это одиночное видео YouTube, добавляем --no-playlist
-                if (!isPlaylist)
-                {
-                    playlistArg = "--no-playlist ";
-                }
-            }
-
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = _exePath,
-                Arguments = $"{playlistArg}--dump-json --no-warnings \"{url}\"",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8
-            };
-
-            var proc = new Process { StartInfo = startInfo };
-
-            try
-            {
-                Debug.WriteLine($"[DBG] Starting process: {_exePath} {startInfo.Arguments}");
-
-                var swStart = Stopwatch.StartNew();
-                proc.Start();
-                swStart.Stop();
-                Debug.WriteLine($"[DBG] Process.Start took {swStart.ElapsedMilliseconds} ms");
-
-                var stderrTask = proc.StandardError.ReadToEndAsync();
-
-                var swParse = Stopwatch.StartNew();
-                var doc = await JsonDocument.ParseAsync(proc.StandardOutput.BaseStream, cancellationToken: cancellationToken);
-                swParse.Stop();
-                Debug.WriteLine($"[DBG] JSON parse took {swParse.ElapsedMilliseconds} ms");
-
-                var swWait = Stopwatch.StartNew();
-                await proc.WaitForExitAsync(cancellationToken);
-                swWait.Stop();
-                Debug.WriteLine($"[DBG] WaitForExitAsync took {swWait.ElapsedMilliseconds} ms (after parse)");
-
-                string stderr = await stderrTask;
-                if (proc.ExitCode != 0)
-                {
-                    ErrorReceived?.Invoke(this, stderr ?? $"yt-dlp exited with code {proc.ExitCode}");
-                    return Array.Empty<FormatInfo>();
-                }
-
-                JsonElement root = doc.RootElement;
-                if (root.TryGetProperty("entries", out var entries) && entries.ValueKind == JsonValueKind.Array && entries.GetArrayLength() > 0)
-                    root = entries[0];
-
-                if (!root.TryGetProperty("formats", out var formats) || formats.ValueKind != JsonValueKind.Array)
-                    return Array.Empty<FormatInfo>();
-
-                // Получаем все форматы без фильтрации
-                var allFormats = ParseAllFormats(formats);
-
-                Debug.WriteLine($"[DBG] Parsed {allFormats.Count} raw formats from JSON");
-
-                // Создаем комбинированные форматы
-                var combinedFormats = BuildCombinedFormats(allFormats, url);
-
-                Debug.WriteLine($"[DBG] Built {combinedFormats.Count} combined formats (before dedup)");
-
-                // Удаляем дубликаты и форматы без размера
-                var deduplicated = DeduplicateFormats(combinedFormats);
-
-                Debug.WriteLine($"[DBG] After deduplication: {deduplicated.Count} formats");
-
-                // Сортируем: сначала по контейнеру (mp4, webm, mkv), затем по качеству
-                var supportedContainers = new[] { "mp4", "webm", "mkv" };
-                var ordered = deduplicated
-                    .OrderBy(f =>
-                    {
-                        var idx = Array.IndexOf(supportedContainers, f.FinalContainer?.ToLowerInvariant());
-                        return idx >= 0 ? idx : int.MaxValue;
-                    })
-                    .ThenByDescending(f => f.Height ?? 0)
-                    .ThenByDescending(f => f.Bitrate ?? 0)
-                    .ThenByDescending(f => f.FileSize ?? 0)
-                    .ToList();
-
-                swTotal.Stop();
-                Debug.WriteLine($"[DBG] GetAvailableFormatsAsync total {swTotal.ElapsedMilliseconds} ms; returned {ordered.Count} items");
-                return ordered;
-            }
-            catch (OperationCanceledException)
-            {
-                try { if (!proc.HasExited) proc.Kill(true); } catch { }
-                throw;
-            }
-            catch (JsonException je)
-            {
-                ErrorReceived?.Invoke(this, "Ошибка парсинга JSON от yt-dlp: " + je.Message);
-                try { if (!proc.HasExited) proc.Kill(true); } catch { }
-                return Array.Empty<FormatInfo>();
-            }
-            catch (Exception ex)
-            {
-                ErrorReceived?.Invoke(this, "Unexpected error in GetAvailableFormatsAsync: " + ex.Message);
-                try { if (!proc.HasExited) proc.Kill(true); } catch { }
-                return Array.Empty<FormatInfo>();
+                json = await proc.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false);
             }
             finally
             {
-                try { if (!proc.HasExited) proc.Kill(true); } catch { }
+                // Первой строки достаточно — не ждём остальное
+                KillTree(proc);
+                await WaitForExitQuietlyAsync(proc).ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                string stderr = await stderrTask.ConfigureAwait(false);
+                throw new InvalidOperationException(ExtractError(stderr) ?? "yt-dlp не вернул данных о видео");
+            }
+
+            using var doc = JsonDocument.Parse(json);
+            JsonElement root = doc.RootElement;
+            string? title = TryGetString(root, "title");
+
+            if (!root.TryGetProperty("formats", out var formats) || formats.ValueKind != JsonValueKind.Array)
+                return new MediaInfo(title, Array.Empty<FormatInfo>());
+
+            var raw = ParseAllFormats(formats);
+            var combined = BuildCombinedFormats(raw, url);
+            var deduplicated = DeduplicateFormats(combined);
+
+            // Сначала по контейнеру (mp4, webm, mkv), затем по качеству
+            var containerOrder = new[] { "mp4", "webm", "mkv" };
+            var ordered = deduplicated
+                .OrderBy(f =>
+                {
+                    var idx = Array.IndexOf(containerOrder, f.FinalContainer?.ToLowerInvariant());
+                    return idx >= 0 ? idx : int.MaxValue;
+                })
+                .ThenByDescending(f => f.Height ?? 0)
+                .ThenByDescending(f => f.Bitrate ?? 0)
+                .ThenByDescending(f => f.FileSize ?? 0)
+                .ToList();
+
+            return new MediaInfo(title, ordered);
+        }
+
+        // ===================== Загрузка =====================
+
+        public async Task<DownloadResult> DownloadAsync(DownloadRequest request, IDownloadListener listener, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            ArgumentNullException.ThrowIfNull(listener);
+
+            string tempFolder = _fileService.CreateTempFolder();
+            var state = new RunState();
+
+            try
+            {
+                int exitCode = await RunAsync(
+                    BuildDownloadArgs(request, tempFolder),
+                    line => HandleLine(line, state, listener),
+                    line => HandleLine(line, state, listener),
+                    cancellationToken).ConfigureAwait(false);
+
+                if (exitCode == 0)
+                    return new DownloadResult(DownloadOutcome.Success, 0, state.ErrorCount, state.LastError);
+
+                var outcome = state.IsPlaylist && state.FilesStarted > 0
+                    ? DownloadOutcome.PartialSuccess
+                    : DownloadOutcome.Failed;
+
+                return new DownloadResult(outcome, exitCode, state.ErrorCount,
+                    state.LastError ?? $"yt-dlp завершился с кодом {exitCode}");
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return new DownloadResult(DownloadOutcome.Canceled, -1, state.ErrorCount, state.LastError);
+            }
+            catch (Win32Exception ex)
+            {
+                return new DownloadResult(DownloadOutcome.Failed, -1, 1, "Не удалось запустить yt-dlp: " + ex.Message);
+            }
+            finally
+            {
+                // Процесс к этому моменту гарантированно завершён, файлы освобождены
+                _fileService.DeleteFolderSafe(tempFolder);
             }
         }
 
-        /// <summary>
-        /// Парсит все форматы из JSON без фильтрации
-        /// </summary>
-        private List<RawFormat> ParseAllFormats(JsonElement formats)
+        public Task<int> UpdateAsync(Action<string> onLine, CancellationToken cancellationToken)
+        {
+            return RunAsync(new[] { "-U" }, onLine, onLine, cancellationToken);
+        }
+
+        private List<string> BuildDownloadArgs(DownloadRequest request, string tempFolder)
+        {
+            var args = new List<string>
+            {
+                "--newline",
+                "--color", "never",
+                "--progress-delta", "0.5",           // не чаще 2 обновлений прогресса в секунду
+                "--progress-template", ProgressTemplate,
+                "--concurrent-fragments", "4",        // ускоряет DASH/HLS (YouTube, Twitch и др.)
+                "-P", "home:" + request.DestinationFolder,
+                "-P", "temp:" + tempFolder,           // yt-dlp сам перенесёт готовые файлы в home
+                "-o", OutputTemplate,
+                request.WholePlaylist ? "--yes-playlist" : "--no-playlist",
+            };
+
+            if (!string.IsNullOrWhiteSpace(request.PlaylistItems))
+            {
+                args.Add("--playlist-items");
+                args.Add(request.PlaylistItems.Replace(" ", string.Empty));
+            }
+
+            if (!string.IsNullOrEmpty(_ffmpegLocation))
+            {
+                args.Add("--ffmpeg-location");
+                args.Add(_ffmpegLocation);
+            }
+
+            args.AddRange(request.Quality.Args);
+
+            // "--" защищает от ссылок, начинающихся с "-"
+            args.Add("--");
+            args.Add(request.Url);
+            return args;
+        }
+
+        private static void HandleLine(string line, RunState state, IDownloadListener listener)
+        {
+            if (line.StartsWith(ProgressPrefix, StringComparison.Ordinal))
+            {
+                if (TryParseProgress(line.Substring(ProgressPrefix.Length), out var progress))
+                    listener.OnProgress(progress);
+                return;
+            }
+
+            if (line.StartsWith("ERROR:", StringComparison.Ordinal))
+            {
+                string message = line.Substring("ERROR:".Length).Trim();
+                lock (state)
+                {
+                    state.ErrorCount++;
+                    state.LastError = message;
+                }
+                listener.OnError(message);
+                listener.OnOutput(line);
+                return;
+            }
+
+            Match m;
+            if ((m = PlaylistStartRx.Match(line)).Success)
+            {
+                state.IsPlaylist = true;
+                listener.OnPlaylistStarted(m.Groups[1].Value.Trim());
+            }
+            else if ((m = PlaylistItemRx.Match(line)).Success)
+            {
+                state.IsPlaylist = true;
+                listener.OnPlaylistItem(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
+                                        int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
+            }
+            else if ((m = DestinationRx.Match(line)).Success || (m = AlreadyDownloadedRx.Match(line)).Success)
+            {
+                Interlocked.Increment(ref state.FilesStarted);
+                listener.OnFileStarted(TitleFromPath(m.Groups[1].Value, state.IsPlaylist));
+            }
+            else if (NoiseRx.IsMatch(line) || line.StartsWith("Deleting original file", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            listener.OnOutput(line);
+        }
+
+        private static bool TryParseProgress(string text, out DownloadProgress progress)
+        {
+            var parts = text.Split('|');
+            if (parts.Length < 5)
+            {
+                progress = null!;
+                return false;
+            }
+
+            double? eta = ParseNumber(parts[4]);
+            progress = new DownloadProgress(
+                ParseNumber(parts[0]),
+                ParseNumber(parts[1]) ?? ParseNumber(parts[2]),
+                ParseNumber(parts[3]),
+                eta.HasValue ? (int)eta.Value : null);
+            return true;
+        }
+
+        private static double? ParseNumber(string s)
+        {
+            // yt-dlp пишет "NA", если значение неизвестно
+            return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+        }
+
+        private static string TitleFromPath(string path, bool isPlaylist)
+        {
+            string name = Path.GetFileName(path.Trim().Trim('"'));
+            if (name.EndsWith(".part", StringComparison.OrdinalIgnoreCase))
+                name = name[..^5];
+            name = Path.GetFileNameWithoutExtension(name);
+            name = FormatSuffixRx.Replace(name, string.Empty);   // ".f137" — отдельная дорожка до склейки
+            name = IdSuffixRx.Replace(name, string.Empty);       // " [id]"
+            if (isPlaylist)
+                name = IndexPrefixRx.Replace(name, string.Empty); // "3 - "
+            return name;
+        }
+
+        private sealed class RunState
+        {
+            public volatile bool IsPlaylist;
+            public int FilesStarted;
+            public int ErrorCount;
+            public string? LastError;
+        }
+
+        // ===================== Процессы =====================
+
+        private Process Start(IEnumerable<string> args)
+        {
+            var startInfo = new ProcessStartInfo(ExePath)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+
+            // Без этого yt-dlp пишет в системной кодировке (cp1251) и кириллица превращается в кракозябры
+            startInfo.ArgumentList.Add("--encoding");
+            startInfo.ArgumentList.Add("utf-8");
+            // ArgumentList сам экранирует кавычки и пробелы в ссылках и путях
+            foreach (var arg in args)
+                startInfo.ArgumentList.Add(arg);
+
+            var process = new Process { StartInfo = startInfo };
+            try
+            {
+                process.Start();
+            }
+            catch
+            {
+                process.Dispose();
+                throw;
+            }
+            return process;
+        }
+
+        private async Task<int> RunAsync(IEnumerable<string> args, Action<string> onStdout, Action<string> onStderr, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            using var proc = Start(args);
+            var stdoutTask = PumpAsync(proc.StandardOutput, onStdout);
+            var stderrTask = PumpAsync(proc.StandardError, onStderr);
+
+            // Отмена синхронно убивает дерево процессов (yt-dlp + ffmpeg) прямо в момент Cancel(),
+            // даже если приложение в этот момент закрывается.
+            using (cancellationToken.Register(() => KillTree(proc)))
+            {
+                // Ждём и выхода процесса, и конца вывода: после этого файлы точно освобождены
+                await proc.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return proc.ExitCode;
+        }
+
+        private static async Task PumpAsync(StreamReader reader, Action<string> onLine)
+        {
+            string? line;
+            while ((line = await reader.ReadLineAsync().ConfigureAwait(false)) != null)
+            {
+                if (line.Length == 0)
+                    continue;
+
+                try
+                {
+                    onLine(line);
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine("Ошибка обработки вывода yt-dlp: " + ex);
+                }
+            }
+        }
+
+        private static void KillTree(Process process)
+        {
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+            {
+                // процесс уже завершился
+            }
+        }
+
+        private static async Task WaitForExitQuietlyAsync(Process process)
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        private static string? ExtractError(string? stderr)
+        {
+            if (string.IsNullOrWhiteSpace(stderr))
+                return null;
+
+            var lines = stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var error = lines.LastOrDefault(l => l.StartsWith("ERROR:", StringComparison.Ordinal));
+            return error != null ? error.Substring("ERROR:".Length).Trim() : lines.LastOrDefault();
+        }
+
+        // ===================== Разбор форматов =====================
+
+        private static List<RawFormat> ParseAllFormats(JsonElement formats)
         {
             var list = new List<RawFormat>();
 
             foreach (var fmt in formats.EnumerateArray())
             {
                 string? formatId = TryGetString(fmt, "format_id");
-                string? ext = TryGetString(fmt, "ext")?.ToLowerInvariant();
-                string? vcodec = TryGetString(fmt, "vcodec");
-                string? acodec = TryGetString(fmt, "acodec");
-                int? width = TryGetInt(fmt, "width");
-                int? height = TryGetInt(fmt, "height");
-                double? vbr = TryGetDouble(fmt, "vbr");
-                double? abr = TryGetDouble(fmt, "abr");
-                double? tbr = TryGetDouble(fmt, "tbr");
-                long? filesize = TryGetLong(fmt, "filesize");
-                long? filesizeApprox = TryGetLong(fmt, "filesize_approx");
-                string? formatNote = TryGetString(fmt, "format_note") ?? TryGetString(fmt, "format");
-                string? quality = TryGetString(fmt, "quality");
-                string? protocol = TryGetString(fmt, "protocol");
-
-
                 if (string.IsNullOrWhiteSpace(formatId))
                     continue;
-
-                // Используем filesize или filesize_approx
-                long? finalSize = filesize ?? filesizeApprox;
 
                 list.Add(new RawFormat
                 {
                     FormatId = formatId,
-                    Extension = ext ?? "unknown",
-                    Vcodec = vcodec,
-                    Acodec = acodec,
-                    Width = width,
-                    Height = height,
-                    VideoBitrate = vbr,
-                    AudioBitrate = abr,
-                    TotalBitrate = tbr,
-                    FileSize = finalSize,
-                    FormatNote = formatNote,
-                    Quality = quality,
-                    Protocol = protocol,
-                    AspectRatio = TryGetDouble(fmt, "aspect_ratio"),
-                    Resolution = TryGetString(fmt, "resolution"),
+                    Extension = TryGetString(fmt, "ext")?.ToLowerInvariant() ?? "unknown",
+                    Vcodec = TryGetString(fmt, "vcodec"),
+                    Acodec = TryGetString(fmt, "acodec"),
+                    Width = TryGetInt(fmt, "width"),
+                    Height = TryGetInt(fmt, "height"),
+                    VideoBitrate = TryGetDouble(fmt, "vbr"),
+                    AudioBitrate = TryGetDouble(fmt, "abr"),
+                    TotalBitrate = TryGetDouble(fmt, "tbr"),
+                    FileSize = TryGetLong(fmt, "filesize") ?? TryGetLong(fmt, "filesize_approx"),
+                    FormatNote = TryGetString(fmt, "format_note") ?? TryGetString(fmt, "format"),
                     Fps = TryGetDouble(fmt, "fps"),
                 });
-
-                Debug.WriteLine($"[DBG] RawFormat: ID={formatId}, Ext={ext}, V={vcodec}, A={acodec}, W={width}, H={height}, Size={finalSize}, Note={formatNote}");
-            
             }
 
             return list;
         }
 
-        /// <summary>
-        /// Создает комбинированные форматы из видео и аудио потоков
-        /// </summary>
+        /// <summary>Создаёт список доступных вариантов: готовые форматы, видео без звука и связки видео+аудио.</summary>
         private List<FormatInfo> BuildCombinedFormats(List<RawFormat> allFormats, string url)
         {
             var result = new List<FormatInfo>();
 
-            bool isTwitchClip = _urlClassifier.IsTwitchClip(url);
-            if (isTwitchClip)
+            if (_urlClassifier.IsTwitchClip(url))
             {
-                // NEW: для Twitch-клипов не фильтруем форматы
+                // У Twitch-клипов кодеки часто не указаны — показываем всё как есть
                 foreach (var fmt in allFormats)
-                {
-                    string finalContainer = _containerRules.GetFinalContainer(fmt.Vcodec, fmt.Acodec) ?? "mp4";
-
-                    result.Add(new FormatInfo
-                    {
-                        FormatId = fmt.FormatId,
-                        Extension = fmt.Extension,
-                        FinalContainer = finalContainer,
-                        FormatNote = fmt.FormatNote,
-                        FileSize = fmt.FileSize,
-                        Width = fmt.Width,
-                        Height = fmt.Height,
-                        Bitrate = fmt.TotalBitrate ?? fmt.VideoBitrate ?? fmt.AudioBitrate,
-                        Vcodec = fmt.Vcodec,
-                        Acodec = fmt.Acodec
-                    });
-
-                    Debug.WriteLine($"[DBG][TwitchClip] ID={fmt.FormatId}, V={fmt.Vcodec ?? "не найдено"}, A={fmt.Acodec ?? "не найдено"}, Ext={finalContainer}");
-                }
-
+                    result.Add(ToFormatInfo(fmt, fmt.FormatId, _containerRules.GetFinalContainer(fmt.Vcodec, fmt.Acodec) ?? "mp4",
+                        fmt.Acodec, fmt.TotalBitrate ?? fmt.VideoBitrate ?? fmt.AudioBitrate, fmt.FileSize));
                 return result;
             }
 
-            // Разделяем форматы на категории
-            var videoFormats = allFormats.Where(f => HasVideo(f.Vcodec)).ToList();
-            var audioFormats = allFormats.Where(f => HasAudio(f.Acodec) && !HasVideo(f.Vcodec)).ToList();
-            var combinedFormats = allFormats.Where(f => HasVideo(f.Vcodec) && HasAudio(f.Acodec)).ToList();
+            var videoOnly = allFormats.Where(f => HasCodec(f.Vcodec) && !HasCodec(f.Acodec)).ToList();
+            var audioOnly = allFormats.Where(f => HasCodec(f.Acodec) && !HasCodec(f.Vcodec)).ToList();
+            var muxed = allFormats.Where(f => HasCodec(f.Vcodec) && HasCodec(f.Acodec)).ToList();
 
-            Debug.WriteLine($"[DBG] Video-only: {videoFormats.Count}, Audio-only: {audioFormats.Count}, Combined: {combinedFormats.Count}");
+            // 1. Готовые форматы (видео+аудио в одном файле)
+            foreach (var f in muxed)
+                result.Add(ToFormatInfo(f, f.FormatId, _containerRules.GetFinalContainer(f.Vcodec, f.Acodec),
+                    f.Acodec, f.TotalBitrate ?? f.VideoBitrate, f.FileSize));
 
-            // 1. Добавляем уже комбинированные форматы (видео+аудио в одном потоке)
-            foreach (var format in combinedFormats)
-            {
-                string? finalContainer = _containerRules.GetFinalContainer(format.Vcodec, format.Acodec);
+            // 2. Видео без звука
+            foreach (var v in videoOnly)
+                result.Add(ToFormatInfo(v, v.FormatId, _containerRules.GetFinalContainer(v.Vcodec, null),
+                    null, v.VideoBitrate, v.FileSize));
 
-                result.Add(new FormatInfo
-                {
-                    FormatId = format.FormatId,
-                    Extension = format.Extension,
-                    FinalContainer = finalContainer,
-                    FormatNote = format.FormatNote,
-                    FileSize = format.FileSize,
-                    Width = format.Width,
-                    Height = format.Height,
-                    Bitrate = format.TotalBitrate ?? format.VideoBitrate,
-                    Vcodec = format.Vcodec,
-                    Acodec = format.Acodec
-                });
-            }
-
-            // 2. Видео-only форматы — добавляем отдельно
-            foreach (var video in videoFormats)
-            {
-                // Пропускаем видео, которое уже есть как комбинированное
-                if (combinedFormats.Any(f => f.FormatId == video.FormatId))
-                    continue;
-
-                string? finalContainer = _containerRules.GetFinalContainer(video.Vcodec, null);
-
-                result.Add(new FormatInfo
-                {
-                    FormatId = video.FormatId,
-                    Extension = video.Extension,
-                    FinalContainer = finalContainer,
-                    FormatNote = video.FormatNote,
-                    FileSize = video.FileSize,
-                    Width = video.Width,
-                    Height = video.Height,
-                    Bitrate = video.VideoBitrate,
-                    Vcodec = video.Vcodec,
-                    Acodec = null
-                });
-            }
-
-            // 3. Комбинации видео + лучшее подходящее аудио
-            var audioBestByCodec = audioFormats
+            // 3. Видео + лучшее аудио каждого кодека
+            var bestAudioByCodec = audioOnly
                 .GroupBy(a => NormalizeCodecName(a.Acodec))
                 .Select(g => g.OrderByDescending(a => a.AudioBitrate ?? a.TotalBitrate ?? 0).First())
                 .ToList();
 
-            foreach (var video in videoFormats)
+            foreach (var v in videoOnly)
             {
-                foreach (var audio in audioBestByCodec)
+                foreach (var a in bestAudioByCodec)
                 {
-                    if (!IsCompatibleCombination(video.Vcodec, audio.Acodec))
-                        continue;
-
-                    string? finalContainer = _containerRules.GetFinalContainer(video.Vcodec, audio.Acodec);
-                    string combinedFormatId = $"{video.FormatId}+{audio.FormatId}";
-
-                    long? estimatedSize = null;
-                    if (video.FileSize.HasValue && audio.FileSize.HasValue)
-                        estimatedSize = video.FileSize.Value + audio.FileSize.Value;
-
-                    double? combinedBitrate = (video.VideoBitrate ?? 0) + (audio.AudioBitrate ?? 0);
-
-                    result.Add(new FormatInfo
-                    {
-                        FormatId = combinedFormatId,
-                        Extension = video.Extension,
-                        FinalContainer = finalContainer,
-                        FormatNote = video.FormatNote,
-                        FileSize = estimatedSize,
-                        Width = video.Width,
-                        Height = video.Height,
-                        Bitrate = combinedBitrate,
-                        Vcodec = video.Vcodec,
-                        Acodec = audio.Acodec
-                    });
+                    long? size = v.FileSize.HasValue && a.FileSize.HasValue ? v.FileSize + a.FileSize : null;
+                    result.Add(ToFormatInfo(v, $"{v.FormatId}+{a.FormatId}", _containerRules.GetFinalContainer(v.Vcodec, a.Acodec),
+                        a.Acodec, (v.VideoBitrate ?? 0) + (a.AudioBitrate ?? 0), size));
                 }
             }
-
-            Debug.WriteLine($"[DBG] Total formats before deduplication: {result.Count}");
-            foreach (var f in result)
-                Debug.WriteLine($"[DBG] Format before dedup: {f}");
 
             return result;
         }
 
-
-        /// <summary>
-        /// Удаляет дубликаты, но теперь сохраняет видео без FileSize и редкие форматы
-        /// </summary>
-        private List<FormatInfo> DeduplicateFormats(List<FormatInfo> formats)
+        private static FormatInfo ToFormatInfo(RawFormat video, string formatId, string? container, string? acodec, double? bitrate, long? size)
         {
-            Debug.WriteLine($"[DBG] DeduplicateFormats start, count={formats.Count}");
+            return new FormatInfo
+            {
+                FormatId = formatId,
+                Extension = video.Extension,
+                FinalContainer = container,
+                FormatNote = video.FormatNote,
+                FileSize = size,
+                Width = video.Width,
+                Height = video.Height,
+                Fps = video.Fps,
+                Bitrate = bitrate,
+                Vcodec = video.Vcodec,
+                Acodec = acodec
+            };
+        }
 
-
-            // Группируем по ключевым характеристикам
-            var grouped = formats
-                .GroupBy(f => new
-                {
-                    Container = f.FinalContainer?.ToLowerInvariant() ?? "unknown",
-                    Height = f.Height ?? 0,
-                    VideoCodec = NormalizeCodecName(f.Vcodec),
-                    AudioCodec = NormalizeCodecName(f.Acodec)
-                })
-                .Select(group =>
-                {
-                    // В каждой группе выбираем лучший формат
-                    var withSize = group.Where(f => f.FileSize.HasValue).ToList();
-                    if (withSize.Any())
-                    {
-                        return withSize
-                            .OrderByDescending(f => f.Bitrate ?? 0)
-                            .ThenByDescending(f => f.FileSize ?? 0)
-                            .First();
-                    }
-
-                    return group
-                        .OrderByDescending(f => f.Bitrate ?? 0)
-                        .First();
-                })
+        /// <summary>Убирает дубликаты: из одинаковых по контейнеру/высоте/кодекам оставляет лучший.</summary>
+        private static List<FormatInfo> DeduplicateFormats(List<FormatInfo> formats)
+        {
+            return formats
+                .GroupBy(f => (
+                    Container: f.FinalContainer?.ToLowerInvariant() ?? "unknown",
+                    Height: f.Height ?? 0,
+                    VideoCodec: NormalizeCodecName(f.Vcodec),
+                    AudioCodec: NormalizeCodecName(f.Acodec)))
+                .Select(group => group
+                    .OrderByDescending(f => f.FileSize.HasValue)   // с известным размером — в приоритете
+                    .ThenByDescending(f => f.Bitrate ?? 0)
+                    .ThenByDescending(f => f.FileSize ?? 0)
+                    .First())
                 .ToList();
-            Debug.WriteLine($"[DBG] Selected in group: {grouped}");
-            return grouped;
         }
 
-        /// <summary>
-        /// Проверяет, совместимы ли видео и аудио кодеки для объединения
-        /// </summary>
-        private bool IsCompatibleCombination(string? vcodec, string? acodec)
+        private static bool HasCodec(string? codec)
         {
-            return _containerRules.GetFinalContainer(vcodec, acodec) != null;
-        }
-
-        private static bool HasVideo(string? codec)
-        {
-            return !string.IsNullOrWhiteSpace(codec) &&
-                   !codec.Equals("none", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool HasAudio(string? codec)
-        {
-            return !string.IsNullOrWhiteSpace(codec) &&
-                   !codec.Equals("none", StringComparison.OrdinalIgnoreCase);
+            return !string.IsNullOrWhiteSpace(codec) && !codec.Equals("none", StringComparison.OrdinalIgnoreCase);
         }
 
         private static string NormalizeCodecName(string? codec)
         {
-            if (string.IsNullOrWhiteSpace(codec))
-                return "unknown";
+            if (!HasCodec(codec))
+                return "none";
 
-            string lower = codec.ToLowerInvariant();
+            string lower = codec!.ToLowerInvariant();
 
             if (lower.Contains("aac") || lower.Contains("mp4a")) return "aac";
             if (lower.Contains("opus")) return "opus";
@@ -583,37 +530,18 @@ namespace VideoDownlader.Services
             if (lower.Contains("vorbis")) return "vorbis";
 
             if (lower.Contains("h264") || lower.Contains("avc")) return "h264";
-            if (lower.Contains("h265") || lower.Contains("hevc")) return "h265";
-            if (lower.Contains("vp9")) return "vp9";
+            if (lower.Contains("h265") || lower.Contains("hevc") || lower.Contains("hev1")) return "h265";
+            if (lower.Contains("vp9") || lower.Contains("vp09")) return "vp9";
             if (lower.Contains("av1") || lower.Contains("av01")) return "av1";
 
-            return codec.ToLowerInvariant();
-        }
-
-        public void Cancel()
-        {
-            try
-            {
-                lock (_processLock)
-                {
-                    if (_currentProcess != null && !_currentProcess.HasExited)
-                        _currentProcess.Kill(true);
-                }
-            }
-            catch
-            {
-                // намеренно игнорируем ошибки при попытке убить процесс
-            }
+            return lower;
         }
 
         private static string? TryGetString(JsonElement e, string prop)
         {
-            if (e.TryGetProperty(prop, out var v))
-            {
-                if (v.ValueKind == JsonValueKind.String) return v.GetString();
-                return v.ToString();
-            }
-            return null;
+            if (!e.TryGetProperty(prop, out var v) || v.ValueKind == JsonValueKind.Null)
+                return null;
+            return v.ValueKind == JsonValueKind.String ? v.GetString() : v.ToString();
         }
 
         private static long? TryGetLong(JsonElement e, string prop)
@@ -628,32 +556,18 @@ namespace VideoDownlader.Services
 
         private static int? TryGetInt(JsonElement e, string prop)
         {
-            if (e.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number)
-            {
-                if (v.TryGetInt32(out var i)) return i;
-                if (v.TryGetDouble(out var d)) return (int)d;
-            }
-            return null;
+            var l = TryGetLong(e, prop);
+            return l is >= int.MinValue and <= int.MaxValue ? (int)l.Value : null;
         }
 
         private static double? TryGetDouble(JsonElement e, string prop)
         {
-            if (e.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number)
-            {
-                if (v.TryGetDouble(out var d)) return d;
-            }
+            if (e.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d))
+                return d;
             return null;
         }
 
-        private static string Shorten(string? s, int max = 80)
-        {
-            if (string.IsNullOrEmpty(s)) return string.Empty;
-            return s.Length <= max ? s : s.Substring(0, max) + "...";
-        }
-
-        /// <summary>
-        /// Внутренняя структура для хранения сырых данных формата из JSON
-        /// </summary>
+        /// <summary>Сырые данные формата из JSON yt-dlp.</summary>
         private sealed class RawFormat
         {
             public string FormatId { get; init; } = string.Empty;
@@ -667,10 +581,6 @@ namespace VideoDownlader.Services
             public double? TotalBitrate { get; init; }
             public long? FileSize { get; init; }
             public string? FormatNote { get; init; }
-            public string? Quality { get; init; }
-            public string? Protocol { get; init; }
-            public double? AspectRatio { get; init; }
-            public string? Resolution { get; init; }
             public double? Fps { get; init; }
         }
     }

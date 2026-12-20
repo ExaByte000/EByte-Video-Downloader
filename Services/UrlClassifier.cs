@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace VideoDownlader.Services
 {
@@ -6,85 +6,60 @@ namespace VideoDownlader.Services
     {
         public bool IsYouTubeUrl(string url)
         {
-            if (string.IsNullOrWhiteSpace(url))
-                return false;
-
-            var s = url.ToLowerInvariant();
-            return s.Contains("youtube.com") || s.Contains("youtu.be");
+            var host = GetHost(url);
+            return host != null && (HostIs(host, "youtube.com") || HostIs(host, "youtu.be") || HostIs(host, "youtube-nocookie.com"));
         }
 
-        public bool IsYouTubePlaylist(string url)
+        public bool IsPlaylistPage(string url)
         {
-            if (!IsYouTubeUrl(url))
+            if (!IsYouTubeUrl(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
                 return false;
 
-            try
-            {
-                var uri = new Uri(url);
-                var path = (uri.AbsolutePath ?? string.Empty).ToLowerInvariant();
-
-                // Только явные playlist-страницы считаем плейлистами
-                // Примеры: https://www.youtube.com/playlist?list=XXX или /playlist/...
-                if (path.Contains("/playlist"))
-                    return uri.Query.IndexOf("list=", StringComparison.OrdinalIgnoreCase) >= 0;
-
-                // Не считаем video-in-playlist (watch?v=...&list=...) плейлистом
-                return false;
-            }
-            catch
-            {
-                // Фоллбек: считаем плейлистом только если явно присутствует "/playlist?list="
-                return url.ToLowerInvariant().Contains("/playlist?list=");
-            }
+            return uri.AbsolutePath.TrimEnd('/').Equals("/playlist", StringComparison.OrdinalIgnoreCase)
+                   && HasQueryParameter(uri, "list");
         }
 
-        public bool IsWatchUrl(string url)
+        public bool HasPlaylistParameter(string url)
         {
-            if (!IsYouTubeUrl(url))
-                return false;
-
-            try
-            {
-                var uri = new Uri(url);
-                var path = (uri.AbsolutePath ?? string.Empty).ToLowerInvariant();
-
-                // Полный путь /watch с query содержащим v=
-                if (path.EndsWith("/watch", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(uri.Query))
-                    return uri.Query.IndexOf("v=", StringComparison.OrdinalIgnoreCase) >= 0;
-
-                // short url youtu.be/<id> -- считаем одиночным видео
-                if (uri.Host?.ToLowerInvariant().Contains("youtu.be") == true)
-                    return true;
-
-                // На всякий случай ищем watch?v= в строке
-                return url.IndexOf("watch?v=", StringComparison.OrdinalIgnoreCase) >= 0;
-            }
-            catch
-            {
-                // При ошибке парсинга — фоллбек: только проверяем наличие watch?v= (и мы уже убедились, что это YouTube)
-                return url.IndexOf("watch?v=", StringComparison.OrdinalIgnoreCase) >= 0;
-            }
+            return IsYouTubeUrl(url)
+                   && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                   && HasQueryParameter(uri, "list");
         }
 
         public bool IsTwitchClip(string url)
         {
-            if (string.IsNullOrWhiteSpace(url))
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
                 return false;
 
-            try
+            var host = uri.Host.ToLowerInvariant();
+            if (host == "clips.twitch.tv")
+                return true;
+
+            return HostIs(host, "twitch.tv") && uri.AbsolutePath.Contains("/clip/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string? GetHost(string url)
+        {
+            return Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host.ToLowerInvariant() : null;
+        }
+
+        /// <summary>Хост равен домену или является его поддоменом (m.youtube.com, www.youtube.com).</summary>
+        private static bool HostIs(string host, string domain)
+        {
+            return host == domain || host.EndsWith("." + domain, StringComparison.Ordinal);
+        }
+
+        private static bool HasQueryParameter(Uri uri, string name)
+        {
+            foreach (var part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
             {
-                var uri = new Uri(url);
-                // Twitch-клипы содержат /clip/ в пути
-                return uri.Host.ToLowerInvariant().Contains("twitch.tv") &&
-                       uri.AbsolutePath.ToLowerInvariant().Contains("/clip/");
+                var eq = part.IndexOf('=');
+                var key = eq >= 0 ? part[..eq] : part;
+                var value = eq >= 0 ? part[(eq + 1)..] : string.Empty;
+                if (key.Equals(name, StringComparison.OrdinalIgnoreCase) && value.Length > 0)
+                    return true;
             }
-            catch
-            {
-                // fallback: простая проверка строки
-                return url.ToLowerInvariant().Contains("twitch.tv") && url.ToLowerInvariant().Contains("/clip/");
-            }
+            return false;
         }
     }
-
-
 }

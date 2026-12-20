@@ -1,16 +1,33 @@
-﻿namespace VideoDownlader.Services
+namespace VideoDownlader.Services
 {
     public sealed class SettingsService : ISettingsService
     {
+        private static Properties.Settings S => Properties.Settings.Default;
+
         public string? LastPath
         {
-            get => Properties.Settings.Default.LastPath;
-            set => Properties.Settings.Default.LastPath = value;
+            get => S.LastPath;
+            set => S.LastPath = value;
         }
 
-        public void Save()
+        public int MaxParallel
         {
-            Properties.Settings.Default.Save();
+            get => S.MaxParallel;
+            set => S.MaxParallel = value;
         }
+
+        public string? QualityKey
+        {
+            get => S.QualityKey;
+            set => S.QualityKey = value;
+        }
+
+        public bool WholePlaylist
+        {
+            get => S.WholePlaylist;
+            set => S.WholePlaylist = value;
+        }
+
+        public void Save() => S.Save();
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace VideoDownlader.Services
 {
@@ -77,10 +77,8 @@ namespace VideoDownlader.Services
                 quality += IsPortrait ? " (Portrait)" : " (Landscape)";
 
             if (Fps.HasValue)
-                quality += $" {Fps.Value}fps";
+                quality += $" {Fps.Value:0.##}fps";
 
-
-            // Кодек
             // Кодек
             string codec;
 
@@ -103,7 +101,7 @@ namespace VideoDownlader.Services
             }
 
             // Размер
-            string size = FileSize.HasValue ? FormatFileSize(FileSize.Value) : "размер не найден";
+            string size = FileSize.HasValue ? "~" + Formatting.Size(FileSize.Value) : "размер неизвестен";
 
             return $"{container} - {quality} - {codec} - {size}";
         }
@@ -137,16 +135,6 @@ namespace VideoDownlader.Services
 
             // Если не распознали, возвращаем как есть
             return codec;
-        }
-
-        private static string FormatFileSize(long bytes)
-        {
-            const double kb = 1024;
-            if (bytes < kb) return $"{bytes}B";
-            var mb = bytes / kb / kb;
-            if (mb < 1) return $"{bytes / kb:F1}KB";
-            if (mb < 1024) return $"{mb:F1}MB";
-            return $"{mb / 1024:F2}GB";
         }
     }
 }
