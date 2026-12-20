@@ -26,12 +26,15 @@ namespace VideoDownlader
         private readonly ISettingsService _settings;
         private readonly BufferedLogger _logger = new();
         private readonly DownloadQueue _queue;
+        private readonly HistoryStore _history = new();
         private readonly DispatcherTimer _logTimer;
 
         private CancellationTokenSource? _formatsCts;
         private int _logChars;
         private bool _isUpdating;
         private bool _closing;
+        /// <summary>Разделитель запусков: пишется в log.txt вместе с первой новой строкой, а не при каждом открытии.</summary>
+        private string? _pendingLogSeparator;
         /// <summary>Ссылка по ID формата: какой ссылке принадлежат форматы, которые сейчас в списке.</summary>
         private string? _formatsUrl;
 
@@ -47,7 +50,13 @@ namespace VideoDownlader
             _downloader = new YtDlpVideoDownloader(exePath, FindBundledFfmpeg(), _fileService, _urlClassifier);
 
             _queue = new DownloadQueue(_downloader, _logger);
-            _queue.Changed += (_, _) => UpdateUiState();
+            // История восстанавливается до подписки на изменения, чтобы не перезаписывать файл при загрузке
+            _queue.AddHistory(_history.LoadHistory());
+            _queue.Changed += (_, _) =>
+            {
+                UpdateUiState();
+                SaveHistory();   // каждое завершение, удаление или очистка сразу попадает в history.json
+            };
             QueueList.ItemsSource = _queue.Items;
 
             // Лог сбрасывается в TextBox пачками — интерфейс не дёргается на каждую строку yt-dlp
@@ -82,8 +91,36 @@ namespace VideoDownlader
             // Убираем остатки предыдущих запусков (например, после аварийного закрытия)
             _ = Task.Run(_fileService.CleanupStaleTempFolders);
 
+            RestoreLog();
             _logTimer.Start();
             UrlTextBox.Focus();
+
+            // Показываем самые свежие записи истории
+            if (_queue.Items.Count > 0)
+                QueueList.ScrollIntoView(_queue.Items[^1]);
+        }
+
+        /// <summary>Показывает лог прошлых запусков и отделяет его от нового.</summary>
+        private void RestoreLog()
+        {
+            string previous = _history.LoadLog().TrimEnd('\r', '\n');
+            if (previous.Length == 0)
+                return;
+
+            LogsTextBox.Text = previous;
+            _logChars = previous.Length;
+            string separator = $"──────── Запуск {DateTime.Now:dd.MM.yyyy HH:mm} ────────";
+            LogsTextBox.AppendText(Environment.NewLine + separator);
+            _logChars += separator.Length + Environment.NewLine.Length;
+            _pendingLogSeparator = separator + Environment.NewLine;
+            LogsTextBox.ScrollToEnd();
+        }
+
+        private void SaveHistory()
+        {
+            // Только завершённые и прерванные: идущие загрузки сохранятся, когда закончатся (или при закрытии)
+            if (!_closing)
+                _history.SaveHistory(_queue.Items.Where(i => !i.IsActive));
         }
 
         private static string DefaultDownloadsFolder()
@@ -442,6 +479,10 @@ namespace VideoDownlader
             if (text == null)
                 return;
 
+            // В файл — сразу, чтобы лог не потерялся даже при аварийном закрытии
+            _history.AppendLog(_pendingLogSeparator + text + Environment.NewLine);
+            _pendingLogSeparator = null;
+
             if (_logChars > MaxLogChars)
             {
                 // Держим лог ограниченного размера, иначе на длинных плейлистах TextBox начинает тормозить
@@ -516,6 +557,9 @@ namespace VideoDownlader
             _queue.Shutdown();
             _formatsCts?.Cancel();
             _logTimer.Stop();
+            FlushLog();   // последние строки лога, которые ещё не попали в файл
+            // Прерванные при закрытии загрузки попадут в историю как «Отменено»
+            _history.SaveHistory(_queue.Items);
 
             _settings.LastPath = PathTextBox.Text.Trim();
             _settings.WholePlaylist = WholePlaylistCheckBox.IsChecked == true;

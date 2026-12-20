@@ -31,11 +31,33 @@ namespace VideoDownlader.Models
         private DownloadProgress? _progress;
         private int _errorCount;
         private string? _lastError;
+        private DateTime? _finishedAt;
 
         public DownloadItem(int number, DownloadRequest request)
         {
             Number = number;
             Request = request;
+        }
+
+        /// <summary>Восстанавливает завершённый элемент из сохранённой истории.</summary>
+        internal static DownloadItem Restore(int number, DownloadRequest request, DownloadStatus status,
+            string? playlistTitle, string? currentTitle, int? playlistCount, int errorCount, string? lastError, DateTime? finishedAt)
+        {
+            // Незавершённые на момент закрытия загрузки показываем как отменённые
+            if (status is DownloadStatus.Queued or DownloadStatus.Running)
+                status = DownloadStatus.Canceled;
+
+            var item = new DownloadItem(number, request)
+            {
+                _playlistTitle = playlistTitle,
+                _currentTitle = currentTitle,
+                _playlistCount = playlistCount,
+                _errorCount = errorCount,
+                _lastError = lastError,
+                _finishedAt = finishedAt,
+                _status = status
+            };
+            return item;
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -58,6 +80,14 @@ namespace VideoDownlader.Models
 
         public void Dispose() => Cancellation.Dispose();
 
+        // Данные для сохранения истории
+        internal string? PlaylistTitle { get { lock (_sync) return _playlistTitle; } }
+        internal string? CurrentTitle { get { lock (_sync) return _currentTitle; } }
+        internal int? PlaylistCount { get { lock (_sync) return _playlistCount; } }
+        internal int ErrorCount { get { lock (_sync) return _errorCount; } }
+        internal string? LastError { get { lock (_sync) return _lastError; } }
+        internal DateTime? FinishedAt { get { lock (_sync) return _finishedAt; } }
+
         public DownloadStatus Status
         {
             get => _status;
@@ -66,6 +96,8 @@ namespace VideoDownlader.Models
                 if (_status == value)
                     return;
                 _status = value;
+                if (!IsActive)
+                    lock (_sync) _finishedAt ??= DateTime.Now;
                 Raise(nameof(Status), nameof(IsActive), nameof(Details), nameof(ProgressValue), nameof(IsIndeterminate));
             }
         }
@@ -107,18 +139,19 @@ namespace VideoDownlader.Models
             {
                 lock (_sync)
                 {
+                    string when = _finishedAt is DateTime t ? " · " + FormatWhen(t) : string.Empty;
                     switch (_status)
                     {
                         case DownloadStatus.Queued:
                             return "В очереди";
                         case DownloadStatus.Canceled:
-                            return "Отменено";
+                            return "Отменено" + when;
                         case DownloadStatus.Failed:
-                            return "Ошибка: " + (_lastError ?? "неизвестная ошибка");
+                            return "Ошибка" + when + ": " + (_lastError ?? "неизвестная ошибка");
                         case DownloadStatus.Completed:
-                            return _playlistCount is int n ? $"Готово · видео: {n}" : "Готово";
+                            return (_playlistCount is int n ? $"Готово · видео: {n}" : "Готово") + when;
                         case DownloadStatus.CompletedWithErrors:
-                            return $"Готово, но с ошибками ({_errorCount}). Последняя: {_lastError}";
+                            return $"Готово, но с ошибками ({_errorCount}){when}. Последняя: {_lastError}";
                     }
 
                     var sb = new StringBuilder();
@@ -155,6 +188,11 @@ namespace VideoDownlader.Models
                     return sb.ToString();
                 }
             }
+        }
+
+        private static string FormatWhen(DateTime t)
+        {
+            return t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("dd.MM.yyyy HH:mm");
         }
 
         internal void SetPlaylist(string title)

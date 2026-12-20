@@ -72,6 +72,17 @@ namespace VideoDownlader.Services
             return item;
         }
 
+        /// <summary>Показывает завершённые загрузки из прошлых запусков. Нумерация новых продолжается после них.</summary>
+        public void AddHistory(IEnumerable<DownloadItem> items)
+        {
+            foreach (var item in items)
+            {
+                Items.Add(item);
+                _counter = Math.Max(_counter, item.Number);
+            }
+            OnChanged();
+        }
+
         public void Cancel(DownloadItem item)
         {
             if (item.Status == DownloadStatus.Queued)

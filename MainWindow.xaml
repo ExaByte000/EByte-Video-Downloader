@@ -51,7 +51,7 @@
                          ToolTip="По одной ссылке на строку: видео, плейлисты, каналы"
                          TextChanged="UrlTextBox_TextChanged"/>
                 <!-- Плейсхолдер: виден, пока поле пустое -->
-                <TextBlock Text="Вставьте одну или несколько ссылок"
+                <TextBlock Text="Вставьте одну или несколько ссылок, каждая с новой строки"
                            Margin="11,5,0,0"
                            VerticalAlignment="Top"
                            HorizontalAlignment="Left"
