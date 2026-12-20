@@ -2,3 +2,6 @@
 obj/
 .vs/
 *.user
+
+# ffmpeg слишком большой для git (GitHub не принимает файлы > 100 МБ); берётся из C:\ProgramData\chocolatey\lib\ffmpeg\tools\ffmpeg\bin
+ffmpeg/*.exe

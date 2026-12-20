@@ -44,8 +44,7 @@ namespace VideoDownlader
             _urlClassifier = new UrlClassifier();
 
             string exePath = Path.Combine(AppContext.BaseDirectory, "yt-dlp.exe");
-            string localFfmpeg = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
-            _downloader = new YtDlpVideoDownloader(exePath, File.Exists(localFfmpeg) ? localFfmpeg : null, _fileService, _urlClassifier);
+            _downloader = new YtDlpVideoDownloader(exePath, FindBundledFfmpeg(), _fileService, _urlClassifier);
 
             _queue = new DownloadQueue(_downloader, _logger);
             _queue.Changed += (_, _) => UpdateUiState();
@@ -77,8 +76,8 @@ namespace VideoDownlader
                 _logger.Error($"Не найден {_downloader.ExePath}. Положите yt-dlp.exe рядом с программой.");
 
             if (!IsFfmpegAvailable())
-                _logger.Warn("ffmpeg не найден (ни рядом с программой, ни в PATH). Без него не работает склейка видео со звуком " +
-                             "в высоком качестве и конвертация в MP3. Положите ffmpeg.exe рядом с программой.");
+                _logger.Warn("ffmpeg не найден: папка «ffmpeg» рядом с программой отсутствует или неполная. Без него не работает " +
+                             "склейка видео со звуком в высоком качестве и конвертация в MP3. Скопируйте программу заново вместе с папкой «ffmpeg».");
 
             // Убираем остатки предыдущих запусков (например, после аварийного закрытия)
             _ = Task.Run(_fileService.CleanupStaleTempFolders);
@@ -462,7 +461,7 @@ namespace VideoDownlader
 
         private bool IsFfmpegAvailable()
         {
-            if (File.Exists(Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe")))
+            if (FindBundledFfmpeg() != null)
                 return true;
 
             var pathVar = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
@@ -472,6 +471,21 @@ namespace VideoDownlader
                               try { return File.Exists(Path.Combine(dir.Trim('"'), "ffmpeg.exe")); }
                               catch (ArgumentException) { return false; }
                           });
+        }
+
+        /// <summary>
+        /// ffmpeg, который поставляется вместе с программой: папка ffmpeg\ рядом с exe
+        /// (или просто ffmpeg.exe рядом — на случай ручного копирования). Свой ffmpeg имеет приоритет над PATH,
+        /// чтобы поведение не зависело от того, что установлено на конкретном компьютере.
+        /// </summary>
+        private static string? FindBundledFfmpeg()
+        {
+            foreach (var dir in new[] { Path.Combine(AppContext.BaseDirectory, "ffmpeg"), AppContext.BaseDirectory })
+            {
+                if (File.Exists(Path.Combine(dir, "ffmpeg.exe")))
+                    return dir;   // yt-dlp в этой же папке найдёт и ffprobe.exe
+            }
+            return null;
         }
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
