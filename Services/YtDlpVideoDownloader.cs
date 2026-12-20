@@ -162,7 +162,7 @@ namespace VideoDownlader.Services
                 .ThenByDescending(f => f.FileSize ?? 0)
                 .ToList();
 
-            return new MediaInfo(title, ordered, isPlaylist);
+            return new MediaInfo(title, ordered, isPlaylist, GetAudioTracks(raw));
         }
 
         // ===================== Загрузка =====================
@@ -282,7 +282,7 @@ namespace VideoDownlader.Services
             // Куки кладём во временную папку загрузки: файл удалится вместе с ней
             AddCookieArgs(args, tempFolder, insertAt: args.Count);
 
-            args.AddRange(request.Quality.Args);
+            args.AddRange(ApplyAudioLanguage(request.Quality.Args, request.AudioLanguage));
 
             // "--" защищает от ссылок, начинающихся с "-"
             args.Add("--");
@@ -641,6 +641,8 @@ namespace VideoDownlader.Services
                     FileSize = TryGetLong(fmt, "filesize") ?? TryGetLong(fmt, "filesize_approx"),
                     FormatNote = TryGetString(fmt, "format_note") ?? TryGetString(fmt, "format"),
                     Fps = TryGetDouble(fmt, "fps"),
+                    Language = TryGetString(fmt, "language"),
+                    LanguagePreference = TryGetInt(fmt, "language_preference"),
                 });
             }
 
@@ -681,14 +683,21 @@ namespace VideoDownlader.Services
                         null, v.VideoBitrate, v.FileSize));
             }
 
-            // 3. Видео + лучшее аудио каждого кодека (обычное аудио предпочитаем DRC-варианту)
+            // 3. Видео + лучшее аудио каждого кодека.
+            // Сначала — оригинальная дорожка (у видео с автодубляжом их несколько, и самой «жирной» по битрейту
+            // часто оказывается перевод), потом обычная вместо DRC, потом битрейт.
             var bestAudioByCodec = audioOnly
                 .GroupBy(a => NormalizeCodecName(a.Acodec))
                 .Select(g => g
-                    .OrderBy(a => (a.FormatNote ?? string.Empty).Contains("DRC", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                    .OrderByDescending(a => IsOriginalTrack(a))
+                    .ThenBy(a => (a.FormatNote ?? string.Empty).Contains("DRC", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
                     .ThenByDescending(a => a.AudioBitrate ?? a.TotalBitrate ?? 0)
                     .First())
                 .ToList();
+
+            // Если у видео несколько языков, в ID формата пишем не конкретную дорожку, а «лучшее аудио этого кодека»:
+            // тогда язык подставится тот, что выбран в списке «Аудио» (или оригинальный по умолчанию).
+            bool multiLanguage = GetAudioTracks(allFormats).Count > 1;
 
             foreach (var v in videoOnly)
             {
@@ -701,11 +710,75 @@ namespace VideoDownlader.Services
                         continue;
 
                     long? size = v.FileSize.HasValue && a.FileSize.HasValue ? v.FileSize + a.FileSize : null;
-                    result.Add(ToFormatInfo(v, $"{v.FormatId}+{a.FormatId}", container,
+                    string audioSelector = multiLanguage && CodecFilter(a.Acodec) is string codec
+                        ? $"ba[acodec^={codec}]"
+                        : a.FormatId;
+                    result.Add(ToFormatInfo(v, $"{v.FormatId}+{audioSelector}", container,
                         a.Acodec, (v.VideoBitrate ?? 0) + (a.AudioBitrate ?? 0), size));
                 }
             }
 
+            return result;
+        }
+
+        /// <summary>Оригинальная дорожка: YouTube помечает её повышенным language_preference и словом «original».</summary>
+        private static bool IsOriginalTrack(RawFormat a)
+        {
+            return a.LanguagePreference is > 0
+                   || (a.FormatNote ?? string.Empty).Contains("original", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Начало названия кодека для фильтра yt-dlp: «mp4a.40.2» → «mp4a», «opus» → «opus».</summary>
+        private static string? CodecFilter(string? acodec)
+        {
+            if (string.IsNullOrWhiteSpace(acodec))
+                return null;
+            string prefix = acodec.Split('.')[0].ToLowerInvariant();
+            return Regex.IsMatch(prefix, "^[a-z0-9]{2,10}$") ? prefix : null;
+        }
+
+        /// <summary>
+        /// Список аудиодорожек по языкам. Первая — «Оригинальная» (без фильтра), дальше остальные языки.
+        /// Пустой список, если язык у видео один — тогда и выбирать нечего.
+        /// </summary>
+        private static List<AudioTrack> GetAudioTracks(List<RawFormat> allFormats)
+        {
+            var byLanguage = allFormats
+                .Where(f => HasCodec(f.Acodec) && !HasCodec(f.Vcodec) && AudioTrack.IsSafeLanguage(f.Language))
+                .GroupBy(f => f.Language!, StringComparer.OrdinalIgnoreCase)
+                .Select(g => (Language: g.Key, IsOriginal: g.Any(IsOriginalTrack)))
+                .ToList();
+
+            if (byLanguage.Count < 2)
+                return new List<AudioTrack>();
+
+            string? original = byLanguage.FirstOrDefault(l => l.IsOriginal).Language;
+            var tracks = new List<AudioTrack> { AudioTrack.Original(original) };
+            tracks.AddRange(byLanguage
+                .Where(l => !l.IsOriginal)
+                .Select(l => new AudioTrack(l.Language, AudioTrack.LanguageName(l.Language), false))
+                .OrderBy(t => t.Title, StringComparer.CurrentCulture));
+            return tracks;
+        }
+
+        /// <summary>
+        /// Подставляет язык дорожки в выбор формата: «bv+ba/b» → «bv+ba[language=en-US]/b/bv+ba/b».
+        /// В конце остаётся исходный выбор — если дорожки на этом языке нет, загрузка не сломается.
+        /// </summary>
+        public static IReadOnlyList<string> ApplyAudioLanguage(IReadOnlyList<string> qualityArgs, string? language)
+        {
+            if (!AudioTrack.IsSafeLanguage(language))
+                return qualityArgs;
+
+            var result = qualityArgs.ToList();
+            int i = result.IndexOf("-f");
+            if (i < 0 || i + 1 >= result.Count)
+                return result;
+
+            string original = result[i + 1];
+            string withLanguage = Regex.Replace(original, @"\bba\b", $"ba[language={language}]");
+            if (withLanguage != original)
+                result[i + 1] = withLanguage + "/" + original;
             return result;
         }
 
@@ -814,6 +887,8 @@ namespace VideoDownlader.Services
             public long? FileSize { get; init; }
             public string? FormatNote { get; init; }
             public double? Fps { get; init; }
+            public string? Language { get; init; }
+            public int? LanguagePreference { get; init; }
         }
     }
 }

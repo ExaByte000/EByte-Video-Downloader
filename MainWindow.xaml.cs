@@ -166,9 +166,18 @@ namespace VideoDownlader
                     "Например, при значении 2: пока качаются первые две ссылки, остальные ждут со статусом «В очереди» и запускаются сами, когда освобождается место.\n\n" +
                     "Видео внутри одного плейлиста скачиваются по очереди.",
                 "account" =>
-                    "Иногда YouTube просит подтвердить, что вы не бот, и не даёт скачивать. Вход в аккаунт это решает.\n\n" +
-                    "Нажмите «Войти в YouTube» — откроется окно входа Google прямо в программе, ваш обычный браузер не нужен.\n\n" +
-                    "Программа не видит пароль: она сохраняет только данные входа (куки) в зашифрованном виде, и прочитать их можно только под вашей учётной записью Windows на этом компьютере. «Выйти» удаляет их.",
+                    "Зачем входить: иногда YouTube просит подтвердить, что вы не бот, и не даёт скачивать. Вход в аккаунт это решает.\n\n" +
+                    "🔒 Это безопасно:\n" +
+                    "✓ Пароль вы вводите на официальной странице Google — программа его не видит и не сохраняет.\n" +
+                    "✓ Сохраняются только данные входа (куки) YouTube — в зашифрованном виде и только на этом компьютере.\n" +
+                    "✓ Куки никуда не отправляются: ни разработчику, ни третьим лицам. Программа общается только с YouTube — так же, как ваш браузер.\n" +
+                    "✓ Расшифровать их можно только под вашей учётной записью Windows: копия файла на другом компьютере бесполезна.\n" +
+                    "✓ Кнопка «Выйти» полностью удаляет их с компьютера.\n\n" +
+                    "Окно входа — встроенный браузер программы, ваши Chrome, Edge и другие браузеры оно не трогает.",
+                "audio" =>
+                    "Некоторые видео на YouTube озвучены на нескольких языках (автоперевод).\n\n" +
+                    "«Оригинальная» — дорожка, на которой видео записал автор. Она выбрана по умолчанию.\n\n" +
+                    "Если выбрать другой язык, скачается видео с этой озвучкой. Если у какого-то видео нужного языка нет, скачается оригинальная дорожка.",
                 _ => string.Empty
             };
 
@@ -188,6 +197,7 @@ namespace VideoDownlader
             var token = _formatsCts.Token;
 
             SetQualityOptions(null);
+            SetAudioTracks(null);
             _formatsUrl = null;
 
             if (UrlTextBox.Text.Length > MaxUrlTextChars)
@@ -221,11 +231,14 @@ namespace VideoDownlader
                 }
 
                 SetQualityOptions(info.Formats.Select(QualityOption.FromFormat).ToList());
+                SetAudioTracks(info.AudioTracks);
                 _formatsUrl = url;
                 string title = string.IsNullOrWhiteSpace(info.Title) ? url : $"«{info.Title}»";
                 _logger.Info(info.Formats.Count > 0
                     ? $"{title}: найдено форматов — {info.Formats.Count}. Они в конце списка «Качество»."
                     : $"{title}: список форматов пуст, используйте пресеты.");
+                if (info.AudioTracks is { Count: > 1 } tracks)
+                    _logger.Info($"У видео {tracks.Count} аудиодорожки ({string.Join(", ", tracks.Select(t => t.Title))}). Выбрать можно в списке «Аудио».");
             }
             catch (OperationCanceledException)
             {
@@ -256,6 +269,21 @@ namespace VideoDownlader
             FormatsComboBox.SelectedItem = options.FirstOrDefault(o => o.Key == current?.Key && o.IsPreset)
                                            ?? QualityOption.FindPreset(_settings.QualityKey)
                                            ?? QualityOption.Default;
+        }
+
+        /// <summary>Показывает список аудиодорожек, если у видео их несколько; иначе прячет его.</summary>
+        private void SetAudioTracks(IReadOnlyList<AudioTrack>? tracks)
+        {
+            if (tracks is not { Count: > 1 })
+            {
+                AudioComboBox.ItemsSource = null;
+                AudioPanel.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            AudioComboBox.ItemsSource = tracks;
+            AudioComboBox.SelectedIndex = 0;   // «Оригинальная»
+            AudioPanel.Visibility = Visibility.Visible;
         }
 
         // ===================== Загрузка =====================
@@ -326,7 +354,9 @@ namespace VideoDownlader
             int added = 0, duplicates = 0;
             foreach (var url in urls)
             {
-                var request = new DownloadRequest(url, destination, quality, wholePlaylist, playlistItems);
+                // Дорожка относится к видео, для которого получены форматы; остальным — оригинальная
+                string? audioLanguage = url == _formatsUrl ? (AudioComboBox.SelectedItem as AudioTrack)?.Language : null;
+                var request = new DownloadRequest(url, destination, quality, wholePlaylist, playlistItems, audioLanguage);
                 if (_queue.IsDuplicate(request))
                 {
                     duplicates++;
@@ -466,7 +496,8 @@ namespace VideoDownlader
             {
                 var window = new LoginWindow(_cookies) { Owner = this };
                 if (window.ShowDialog() == true)
-                    _logger.Info("Вход в YouTube выполнен. Он будет использоваться для всех загрузок.");
+                    _logger.Info("🔒 Вход в YouTube выполнен. Данные входа сохранены в зашифрованном виде только на этом компьютере " +
+                                 "и никуда не отправляются. Пароль программе не известен.");
             }
             catch (Exception ex)
             {
@@ -477,7 +508,8 @@ namespace VideoDownlader
 
         private void SignOutClick(object sender, RoutedEventArgs e)
         {
-            var answer = MessageBox.Show(this, "Выйти из аккаунта YouTube? Сохранённые данные входа будут удалены с компьютера.",
+            var answer = MessageBox.Show(this, "Выйти из аккаунта YouTube?\n\nСохранённые данные входа (куки) будут полностью удалены с этого компьютера. " +
+                                               "Они никогда никуда не отправлялись — хранились только у вас.",
                 "Video Downloader", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes)
                 return;
@@ -491,6 +523,9 @@ namespace VideoDownlader
         {
             bool signedIn = _cookies.IsSignedIn;
             AccountStatusText.Text = signedIn ? "✓ вход выполнен" : "вход не выполнен";
+            AccountSafetyText.Text = signedIn
+                ? "🔒 Данные входа зашифрованы и хранятся только на вашем ПК — никуда не отправляются"
+                : "🔒 Пароль не виден программе · данные входа хранятся только на вашем ПК";
             AccountStatusText.Foreground = (System.Windows.Media.Brush)FindResource(signedIn ? "TextPrimaryBrush" : "TextSecondaryBrush");
             SignInButton.Content = signedIn ? "Войти заново" : "Войти в YouTube";
             SignOutButton.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;

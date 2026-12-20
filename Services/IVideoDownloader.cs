@@ -42,14 +42,18 @@ namespace VideoDownlader.Services
     }
 
     /// <param name="IsPlaylist">Ссылка ведёт на плейлист или канал (форматы взяты у первого видео).</param>
-    public sealed record MediaInfo(string? Title, IReadOnlyList<FormatInfo> Formats, bool IsPlaylist = false);
+    /// <param name="AudioTracks">Аудиодорожки на разных языках; пусто, если язык один.</param>
+    public sealed record MediaInfo(string? Title, IReadOnlyList<FormatInfo> Formats, bool IsPlaylist = false,
+        IReadOnlyList<AudioTrack>? AudioTracks = null);
 
+    /// <param name="AudioLanguage">Язык аудиодорожки (en-US…); null — оригинальная.</param>
     public sealed record DownloadRequest(
         string Url,
         string DestinationFolder,
         QualityOption Quality,
         bool WholePlaylist,
-        string? PlaylistItems);
+        string? PlaylistItems,
+        string? AudioLanguage = null);
 
     public sealed record DownloadProgress(double? DownloadedBytes, double? TotalBytes, double? BytesPerSecond, int? EtaSeconds)
     {

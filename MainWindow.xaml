@@ -71,13 +71,27 @@
 
             <!-- Качество -->
             <TextBlock Grid.Row="1" Text="Качество:" Margin="0,0,0,10"/>
-            <ComboBox x:Name="FormatsComboBox"
-                      Grid.Row="1"
-                      Grid.Column="1"
-                      Grid.ColumnSpan="2"
-                      MaxDropDownHeight="400"
-                      Margin="10,0,0,10"
-                      ToolTip="Для одной ссылки на видео в конце списка появятся его конкретные форматы"/>
+            <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="10,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="FormatsComboBox"
+                          MaxDropDownHeight="400"
+                          ToolTip="Для одной ссылки на видео в конце списка появятся его конкретные форматы"/>
+                <!-- Аудиодорожка: появляется, только если у видео несколько языков (автодубляж YouTube) -->
+                <StackPanel x:Name="AudioPanel"
+                            Grid.Column="1"
+                            Orientation="Horizontal"
+                            Margin="12,0,0,0"
+                            Visibility="Collapsed">
+                    <TextBlock Text="Аудио:"/>
+                    <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="audio" Click="HelpClick"/>
+                    <ComboBox x:Name="AudioComboBox"
+                              MinWidth="210"
+                              MaxDropDownHeight="400"/>
+                </StackPanel>
+            </Grid>
 
             <!-- Путь -->
             <TextBlock Grid.Row="2" Text="Папка:" Margin="0,0,0,10"/>
@@ -98,23 +112,35 @@
 
             <!-- Вход в YouTube -->
             <TextBlock Grid.Row="3" Text="YouTube:" Margin="0,0,0,10"/>
-            <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
-                        Orientation="Horizontal" Margin="10,0,0,10">
+            <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="10,0,0,10">
+            <StackPanel Orientation="Horizontal">
                 <TextBlock x:Name="AccountStatusText"
                            Text="вход не выполнен"
                            Foreground="{StaticResource TextSecondaryBrush}"
                            Margin="0,0,6,0"/>
-                <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="account" Click="HelpClick" Margin="0,0,12,0"/>
+                <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="account" Click="HelpClick" Margin="0,0,12,0"
+                        ToolTip="Безопасно ли входить? Нажмите, чтобы узнать"/>
                 <Button x:Name="SignInButton"
                         Content="Войти в YouTube"
                         Padding="14,4"
+                        ToolTip="🔒 Пароль вводится на странице Google — программа его не видит. Данные входа хранятся только на этом компьютере в зашифрованном виде и никуда не отправляются."
                         Click="SignInClick"/>
                 <Button x:Name="SignOutButton"
                         Content="Выйти"
                         Padding="14,4"
                         Margin="8,0,0,0"
                         Visibility="Collapsed"
+                        ToolTip="Полностью удалить сохранённые данные входа с этого компьютера"
                         Click="SignOutClick"/>
+            </StackPanel>
+                <!-- Отдельной строкой: так помещается целиком при любой ширине окна -->
+                <TextBlock x:Name="AccountSafetyText"
+                           Margin="0,5,0,0"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Foreground="#7FBF7F"
+                           Text="🔒 Пароль не виден программе · данные входа хранятся только на вашем ПК"
+                           ToolTip="Куки входа зашифрованы средствами Windows и никуда не отправляются: программа общается только с YouTube, как обычный браузер. Расшифровать их можно только под вашей учётной записью Windows на этом компьютере."/>
             </StackPanel>
 
             <!-- Плейлисты и параллельность -->

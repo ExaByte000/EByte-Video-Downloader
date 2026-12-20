@@ -58,7 +58,8 @@ namespace VideoDownlader.Services
                                   && i.Request.DestinationFolder.Equals(request.DestinationFolder, StringComparison.OrdinalIgnoreCase)
                                   && i.Request.Quality.Key == request.Quality.Key
                                   && i.Request.WholePlaylist == request.WholePlaylist
-                                  && i.Request.PlaylistItems == request.PlaylistItems);
+                                  && i.Request.PlaylistItems == request.PlaylistItems
+                                  && i.Request.AudioLanguage == request.AudioLanguage);
         }
 
         public DownloadItem Enqueue(DownloadRequest request)

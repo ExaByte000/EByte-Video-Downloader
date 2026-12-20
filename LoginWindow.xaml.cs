@@ -68,7 +68,9 @@ namespace VideoDownlader
             {
                 var cookies = await ReadCookiesAsync();
                 _signedIn = CookieStore.HasLoginCookie(cookies);
-                SignedInText.Text = _signedIn ? "✓ Вход выполнен — нажмите «Готово»" : "Вход ещё не выполнен";
+                SignedInText.Text = _signedIn
+                    ? "✓ Вход выполнен — нажмите «Готово». Данные останутся только на этом ПК"
+                    : "Вход ещё не выполнен";
                 SignedInText.Foreground = _signedIn
                     ? (System.Windows.Media.Brush)FindResource("TextPrimaryBrush")
                     : (System.Windows.Media.Brush)FindResource("TextSecondaryBrush");

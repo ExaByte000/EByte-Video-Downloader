@@ -2,10 +2,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="Вход в YouTube"
+        Title="Вход в YouTube — безопасно: пароль не виден программе"
         Icon="Resources/download.ico"
         Width="520"
-        Height="720"
+        Height="780"
         MinWidth="420"
         MinHeight="500"
         WindowStartupLocation="CenterOwner"
@@ -18,11 +18,30 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Margin="16,12"
-                   TextWrapping="Wrap"
-                   FontSize="12"
-                   Foreground="{StaticResource TextSecondaryBrush}"
-                   Text="Войдите в свой аккаунт Google так же, как в обычном браузере. Программа не видит пароль: она сохраняет только данные входа (куки) для YouTube, в зашифрованном виде и только на этом компьютере."/>
+        <!-- Блок о безопасности: заметный, до формы входа -->
+        <Border Margin="12,12,12,10"
+                Padding="14,10"
+                CornerRadius="4"
+                Background="#1A3A1A"
+                BorderBrush="#2F6B2F"
+                BorderThickness="1">
+            <StackPanel>
+                <TextBlock Text="🔒 Ваши данные в безопасности"
+                           FontWeight="SemiBold"
+                           FontSize="14"
+                           Foreground="#BFE5BF"
+                           Margin="0,0,0,6"/>
+                <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" LineHeight="18">
+                    <Run Text="✓ Пароль вы вводите на официальной странице Google — программа его не видит и не сохраняет."/>
+                    <LineBreak/>
+                    <Run Text="✓ Сохраняются только данные входа (куки) YouTube — в зашифрованном виде, только на этом компьютере."/>
+                    <LineBreak/>
+                    <Run Text="✓ Куки никуда не отправляются: ни разработчику, ни на какие сервера. Программа общается только с YouTube, как обычный браузер."/>
+                    <LineBreak/>
+                    <Run Text="✓ Расшифровать их можно только под вашей учётной записью Windows. Кнопка «Выйти» удаляет их полностью."/>
+                </TextBlock>
+            </StackPanel>
+        </Border>
 
         <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,1">
             <Grid>
@@ -48,6 +67,7 @@
                     Content="Готово"
                     MinWidth="110"
                     IsEnabled="False"
+                    ToolTip="Сохранить вход на этом компьютере (в зашифрованном виде, никуда не отправляется)"
                     Click="DoneClick"/>
             <Button DockPanel.Dock="Right"
                     Content="Отмена"
