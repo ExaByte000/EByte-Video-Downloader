@@ -33,7 +33,8 @@ public sealed class QualityOption
         Preset("mp4", "bv+ba/b", "-S", "vcodec:h264,res,acodec:aac"),
         Preset("mkv", "bv+ba/b"),
         Preset("mov", "bv+ba/b", "-S", "vcodec:h264,res,acodec:aac"),
-        Preset("webm", "bv[ext=webm]+ba[ext=webm]/b[ext=webm]/bv+ba/b"),
+        // Не у всех сайтов есть WebM: H.264 в WebM не помещается, тогда получится MKV вместо ошибки
+        new QualityOption("webm", null, "-f", "bv[ext=webm]+ba[ext=webm]/b[ext=webm]/bv+ba/b", "--merge-output-format", "webm/mkv"),
         Preset("avi", "bv+ba/b", "-S", "vcodec:h264,res,acodec:aac"),
         // -S res:N сравнивает по меньшей стороне кадра, поэтому вертикальные видео получают нужное качество
         new QualityOption("1440", null, "-f", "bv+ba/b", "-S", "res:1440"),

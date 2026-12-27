@@ -311,6 +311,14 @@ public class QualityOptionTests
     }
 
     [Fact]
+    public void Webm_preset_falls_back_to_mkv_on_sites_without_webm()
+    {
+        var args = QualityOption.FindPreset("webm")!.Args.ToList();
+
+        Assert.Equal("webm/mkv", args[args.IndexOf("--merge-output-format") + 1]);
+    }
+
+    [Fact]
     public void Concrete_merged_format_keeps_its_container()
     {
         var option = QualityOption.FromFormat(new FormatInfo { FormatId = "313+251", FinalContainer = "webm" });
