@@ -40,5 +40,10 @@ internal sealed class Dialogs : IDialogs
         return dialog.ShowDialog(Owner) == true ? dialog.FolderName : null;
     }
 
-    public bool SignIn() => new LoginWindow(_cookies) { Owner = Owner }.ShowDialog() == true;
+    public bool SignIn()
+    {
+        bool done = new LoginWindow(_cookies) { Owner = Owner }.ShowDialog() == true;
+        _ = Task.Run(_cookies.ClearBrowserProfile);   // в фоне: процессы браузера ещё завершаются
+        return done;
+    }
 }

@@ -11,7 +11,6 @@ public sealed class MainViewModel : ObservableObject
     private readonly DownloadSubmitter _submitter;
     private readonly IHistoryStore _history;
     private readonly ISettingsService _settings;
-    private readonly IToolUpdater _updater;
     private readonly ITempFolders _temp;
     private readonly ToolPaths _tools;
     private readonly ILogger _logger;
@@ -19,19 +18,18 @@ public sealed class MainViewModel : ObservableObject
     private readonly IShell _shell;
     private string _folder;
     private int _parallel;
-    private bool _isUpdating;
     private bool _closing;
     private bool _installOnClose;
 
     public MainViewModel(DownloadQueue queue, DownloadSubmitter submitter, IHistoryStore history, ISettingsService settings,
-        IToolUpdater updater, ITempFolders temp, ToolPaths tools, ILogger logger, IDialogs dialogs, IShell shell,
+        ToolUpdateViewModel toolUpdate, ITempFolders temp, ToolPaths tools, ILogger logger, IDialogs dialogs, IShell shell,
         NotificationCenter notifications, LinkViewModel link, AccountViewModel account, AppUpdateViewModel appUpdate)
     {
         _queue = queue;
         _submitter = submitter;
         _history = history;
         _settings = settings;
-        _updater = updater;
+        ToolUpdate = toolUpdate;
         _temp = temp;
         _tools = tools;
         _logger = logger;
@@ -56,13 +54,12 @@ public sealed class MainViewModel : ObservableObject
         _queue.Changed += (_, _) => OnQueueChanged();
         _queue.ItemFinished += (_, item) => OnItemFinished(item);
 
-        DownloadCommand = new RelayCommand(Download, () => _tools.HasYtDlp && !_isUpdating);
+        DownloadCommand = new RelayCommand(Download, () => _tools.HasYtDlp && !ToolUpdate.IsRunning);
         BrowseCommand = new RelayCommand(Browse);
         OpenFolderCommand = new RelayCommand(OpenFolder);
         ItemCommand = new RelayCommand(ItemButton);
         CancelAllCommand = new RelayCommand(_queue.CancelAll, () => _queue.HasActive);
         ClearFinishedCommand = new RelayCommand(_queue.ClearFinished, () => _queue.HasFinished);
-        UpdateCommand = new RelayCommand(() => Updating = UpdateAsync(), () => _tools.HasYtDlp && !_queue.HasActive && !_isUpdating);
         OpenLogFolderCommand = new RelayCommand(notifications.OpenLogFolder);
         LanguageCommand = new RelayCommand(code => SetLanguage((string)code!));
         AboutCommand = new RelayCommand(_dialogs.ShowAbout);
@@ -76,6 +73,7 @@ public sealed class MainViewModel : ObservableObject
     public event Action? CloseRequested;
 
     public AppUpdateViewModel AppUpdate { get; }
+    public ToolUpdateViewModel ToolUpdate { get; }
     public LinkViewModel Link { get; }
     public AccountViewModel Account { get; }
     public NotificationCenter Notifications { get; }
@@ -87,7 +85,6 @@ public sealed class MainViewModel : ObservableObject
     public ICommand ItemCommand { get; }
     public ICommand CancelAllCommand { get; }
     public ICommand ClearFinishedCommand { get; }
-    public ICommand UpdateCommand { get; }
     public ICommand OpenLogFolderCommand { get; }
     public ICommand LanguageCommand { get; }
     public ICommand AboutCommand { get; }
@@ -95,8 +92,6 @@ public sealed class MainViewModel : ObservableObject
 
     public bool IsRussian => Loc.Instance.Culture?.TwoLetterISOLanguageName == Languages.Russian;
     public bool IsEnglish => !IsRussian;
-
-    public Task Updating { get; private set; } = Task.CompletedTask;
 
     public string Folder
     {
@@ -124,8 +119,6 @@ public sealed class MainViewModel : ObservableObject
         ? Loc.T("AppName")
         : Loc.F("Title_Busy", Loc.T("AppName"), _queue.RunningCount, _queue.QueuedCount);
 
-    public string UpdateText => Loc.T(_isUpdating ? "Menu_UpdateBusy" : _queue.HasActive ? "Menu_UpdateAfter" : "Menu_Update");
-
     private void Support()
     {
         if (!_shell.OpenUrl(Links.Donate))
@@ -145,7 +138,7 @@ public sealed class MainViewModel : ObservableObject
         foreach (var item in _queue.Items)
             item.RefreshTexts();
         Raise(nameof(Title));
-        Raise(nameof(UpdateText));
+        ToolUpdate.Relocalize();
         Raise(nameof(IsRussian));
         Raise(nameof(IsEnglish));
     }
@@ -225,39 +218,20 @@ public sealed class MainViewModel : ObservableObject
     {
         string path = Expand(Folder);
         if (IsExistingFolder(path))
-            _shell.OpenFolder(Path.GetFullPath(path));
+        {
+            if (!_shell.OpenFolder(Path.GetFullPath(path)))
+                Notifications.Warn(Loc.F("Folder_ExplorerFailed", Formatting.Shorten(path, 60)));
+        }
         else
-            Notifications.Warn(Loc.F("Folder_Missing", path.Length <= 60 ? path : path[..60] + "…"));
-    }
-
-    private async Task UpdateAsync()
-    {
-        SetUpdating(true);
-        var progress = Notifications.Progress(Loc.T("Update_Running"));
-        try
         {
-            int code = await _updater.UpdateAsync(_logger.Info, CancellationToken.None);
-            Notifications.Remove(progress);
-            if (code == 0)
-                Notifications.Info(Loc.T("Update_Done"));
-            else
-                Notifications.ErrorDialog(Loc.T("Update_FailedTitle"), Loc.T("Update_FailedText"), Loc.F("Yt_ExitCode", code));
-        }
-        catch (Exception ex)
-        {
-            Notifications.Remove(progress);
-            Notifications.ErrorDialog(Loc.T("Update_FailedTitle"), ex.Message);
-        }
-        finally
-        {
-            SetUpdating(false);
+            Notifications.Warn(Loc.F("Folder_Missing", Formatting.Shorten(path, 60)));
         }
     }
 
     /// <summary>Спрашивает подтверждение, если что-то ещё идёт. false — не закрываться.</summary>
     public bool TryClose()
     {
-        if (_isUpdating)
+        if (ToolUpdate.IsRunning)
         {
             _installOnClose = false;
             _dialogs.Show(DialogKind.Info, Loc.T("Close_UpdatingTitle"), Loc.T("Close_UpdatingText"));
@@ -279,7 +253,9 @@ public sealed class MainViewModel : ObservableObject
         }
 
         _closing = true;
-        _queue.Shutdown();   // синхронно убивает yt-dlp и ffmpeg
+        Link.Cancel();
+        _queue.Shutdown();           // синхронно убивает yt-dlp и ffmpeg
+        _temp.DeleteCookieCopies();   // не ждём фонового удаления папок: процесс сейчас завершится
         _history.Save(_queue.Items);
         _settings.LastPath = Folder.Trim();
         _settings.WholePlaylist = Link.WholePlaylist;
@@ -299,14 +275,13 @@ public sealed class MainViewModel : ObservableObject
         _history.Save(_queue.Items.Where(i => !i.IsActive));
         Raise(nameof(IsQueueEmpty));
         Raise(nameof(Title));
-        Raise(nameof(UpdateText));
         CommandManager.InvalidateRequerySuggested();
     }
 
     private void OnItemFinished(DownloadItem item)
     {
         string title = item.DisplayTitle;
-        string Short(int max) => title.Length <= max ? title : title[..max] + "…";
+        string Short(int max) => Formatting.Shorten(title, max);
 
         switch (item.Status)
         {
@@ -320,13 +295,6 @@ public sealed class MainViewModel : ObservableObject
                 Notifications.Error(Loc.F("Result_Failed", Short(50), item.LastError));
                 break;
         }
-    }
-
-    private void SetUpdating(bool value)
-    {
-        _isUpdating = value;
-        Raise(nameof(UpdateText));
-        CommandManager.InvalidateRequerySuggested();
     }
 
     private static string Expand(string folder) => Environment.ExpandEnvironmentVariables(folder.Trim().Trim('"'));

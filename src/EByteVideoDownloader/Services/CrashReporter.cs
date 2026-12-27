@@ -27,7 +27,11 @@ internal sealed class CrashReporter
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         e.Handled = true;
-        Report(e.Exception, fatal: false);
+        // Ошибка при запуске, пока главного окна нет: продолжать нечем, иначе останется процесс без окна
+        bool startup = _app.MainWindow is not Views.MainWindow { IsLoaded: true };
+        Report(e.Exception, fatal: startup);
+        if (startup)
+            _app.Shutdown();
     }
 
     private void Report(Exception? ex, bool fatal)

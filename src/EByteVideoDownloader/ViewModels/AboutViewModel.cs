@@ -29,6 +29,7 @@ public sealed class AboutViewModel
         new Component("FFmpeg build (gyan.dev)", "GPL v3", Links.FfmpegBuild),
         new Component("Deno", "MIT", Links.Deno),
         new Component(".NET", "MIT", Links.DotNet),
+        new Component("Velopack", "MIT", Links.Velopack),
         new Component("Microsoft WebView2 SDK", "BSD-3-Clause", Links.WebView2),
     };
 }

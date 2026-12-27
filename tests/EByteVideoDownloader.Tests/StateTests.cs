@@ -1,5 +1,4 @@
-﻿
-namespace EByteVideoDownloader.Tests;
+﻿namespace EByteVideoDownloader.Tests;
 
 public class DownloadQueueTests
 {
@@ -288,6 +287,78 @@ public class InstallTests
 
         Assert.Equal("обновлён пользователем", File.ReadAllText(own));
     }
+}
+
+public class SignOutTests
+{
+    [Fact]
+    public void Sign_out_reports_files_that_could_not_be_deleted()
+    {
+        using var dir = new TempDir();
+        var store = new CookieStore(dir.Path);
+        Directory.CreateDirectory(store.BrowserProfileFolder);
+        string busy = Path.Combine(store.BrowserProfileFolder, "Cookies");
+
+        using (new FileStream(busy, FileMode.Create, FileAccess.Write, FileShare.None))
+            Assert.False(store.SignOut());
+
+        Assert.True(store.SignOut());
+        Assert.False(Directory.Exists(store.BrowserProfileFolder));
+    }
+}
+
+public class SecurityTests
+{
+    private static CookieData Cookie(string domain) => new(domain, "/", "SID", "v", true, true, null);
+
+    [Fact]
+    public void Only_youtube_cookies_are_stored()
+    {
+        using var dir = new TempDir();
+        var store = new CookieStore(dir.Path);
+
+        store.Save(new[] { Cookie(".youtube.com"), Cookie(".google.com"), Cookie("accounts.google.com") });
+
+        Assert.Equal(new[] { ".youtube.com" }, store.Load().Select(c => c.Domain));
+    }
+
+    [Fact]
+    public void Cookie_copies_of_running_downloads_are_deleted_immediately()
+    {
+        using var dir = new TempDir();
+        var temp = new TempFolderService(dir.Path);
+        using var folder = temp.CreateTempFolder();
+        string copy = Path.Combine(folder.Path, CookieStore.ExportFileName);
+        File.WriteAllText(copy, "secret");
+
+        temp.DeleteCookieCopies();
+
+        Assert.False(File.Exists(copy));
+    }
+
+    [Fact]
+    public void Leftover_cookie_copy_is_removed_at_next_start_without_delay()
+    {
+        using var dir = new TempDir();
+        string crashed = Path.Combine(dir.Path, "crashed");
+        Directory.CreateDirectory(crashed);
+        File.WriteAllText(Path.Combine(crashed, CookieStore.ExportFileName), "secret");
+
+        new TempFolderService(dir.Path).CleanupStaleTempFolders();
+
+        Assert.False(Directory.Exists(crashed));
+    }
+
+    [Theory]
+    [InlineData("https://accounts.google.com/signin", true)]
+    [InlineData("https://accounts.google.co.uk/accounts/SetSID", true)]
+    [InlineData("https://www.youtube.com/", true)]
+    [InlineData("http://accounts.google.com/", false)]
+    [InlineData("https://google.com.evil.io/", false)]
+    [InlineData("https://evilgoogle.com/", false)]
+    [InlineData("file:///C:/Windows", false)]
+    public void Login_window_stays_on_google_and_youtube(string url, bool allowed) =>
+        Assert.Equal(allowed, LoginNavigation.IsAllowed(url));
 }
 
 public class MigrationTests

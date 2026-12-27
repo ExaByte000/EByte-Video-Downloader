@@ -11,14 +11,17 @@ public sealed class YtDlpDownloader : IDownloader
     private readonly ITempFolders _temp;
     private readonly ICookieSource _cookies;
     private readonly IErrorExplainer _errors;
+    private readonly IUrlClassifier _urls;
 
-    public YtDlpDownloader(ToolPaths tools, YtDlpRunner runner, ITempFolders temp, ICookieSource cookies, IErrorExplainer errors)
+    public YtDlpDownloader(ToolPaths tools, YtDlpRunner runner, ITempFolders temp, ICookieSource cookies, IErrorExplainer errors,
+        IUrlClassifier urls)
     {
         _tools = tools;
         _runner = runner;
         _temp = temp;
         _cookies = cookies;
         _errors = errors;
+        _urls = urls;
     }
 
     public async Task<DownloadResult> DownloadAsync(DownloadRequest request, IDownloadListener listener,
@@ -44,7 +47,7 @@ public sealed class YtDlpDownloader : IDownloader
                 return Failure(Loc.F("Yt_NotFound", _tools.YtDlp));
 
             // Файл с куки лежит во временной папке и удаляется вместе с ней
-            var args = YtDlpArguments.Download(request, temp.Path, _tools.FfmpegFolder, TryWriteCookies(temp.Path));
+            var args = YtDlpArguments.Download(request, temp.Path, _tools.FfmpegFolder, _urls.IsYouTubeUrl(request.Url) ? TryWriteCookies(temp.Path) : null);
             string stage = YtDlpArguments.StageFolder(temp.Path);
             void Handle(string line)
             {

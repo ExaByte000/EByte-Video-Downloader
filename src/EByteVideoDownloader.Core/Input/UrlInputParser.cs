@@ -1,75 +1,73 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
+﻿namespace EByteVideoDownloader.Core.Input;
 
-namespace EByteVideoDownloader.Core.Input
+/// <summary>
+/// Разбор текста из поля ссылок. Ссылки сами по себе — пользовательский ввод, поэтому
+/// пропускаем только http/https и аккуратно чистим то, что обычно прилипает при копировании.
+/// </summary>
+public static class UrlInputParser
 {
-    /// <summary>
-    /// Разбор текста из поля ссылок. Ссылки сами по себе — пользовательский ввод, поэтому
-    /// пропускаем только http/https и аккуратно чистим то, что обычно прилипает при копировании.
-    /// </summary>
-    public static class UrlInputParser
+    /// <summary>Больше в поле ссылок не разбираем: защита от случайно вставленного огромного текста.</summary>
+    public const int MaxTextLength = 1_000_000;
+
+    private static readonly char[] Separators = { '\r', '\n', ' ', '\t', '\u00A0', '\u200B', '\uFEFF' };
+    private static readonly char[] Wrappers = { '"', '\'', '«', '»', '<', '>', '(', ')', '[', ']', '“', '”', '‘', '’' };
+
+    public static List<string> Parse(string? text, out List<string> invalid)
     {
-        private static readonly char[] Separators = { '\r', '\n', ' ', '\t', '\u00A0', '\u200B', '\uFEFF' };
-        private static readonly char[] Wrappers = { '"', '\'', '«', '»', '<', '>', '(', ')', '[', ']', '“', '”', '‘', '’' };
+        var urls = new List<string>();
+        invalid = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
-        public static List<string> Parse(string? text, out List<string> invalid)
+        foreach (var raw in (text ?? string.Empty).Split(Separators, StringSplitOptions.RemoveEmptyEntries))
         {
-            var urls = new List<string>();
-            invalid = new List<string>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
+            // «https://...», <https://...>, (https://...) и запятая в конце после вставки из текста
+            string candidate = raw.Trim(Wrappers).TrimEnd(',', ';').Trim(Wrappers);
+            if (candidate.Length == 0)
+                continue;
 
-            foreach (var raw in (text ?? string.Empty).Split(Separators, StringSplitOptions.RemoveEmptyEntries))
+            bool hasScheme = candidate.Contains("://", StringComparison.Ordinal);
+            if (!hasScheme)
+                candidate = "https://" + candidate;   // «youtube.com/...» без схемы
+
+            if (IsAcceptable(candidate, hasScheme))
             {
-                // «https://...», <https://...>, (https://...) и запятая в конце после вставки из текста
-                string candidate = raw.Trim(Wrappers).TrimEnd(',', ';').Trim(Wrappers);
-                if (candidate.Length == 0)
-                    continue;
-
-                bool hasScheme = candidate.Contains("://", StringComparison.Ordinal);
-                if (!hasScheme)
-                    candidate = "https://" + candidate;   // «youtube.com/...» без схемы
-
-                if (IsAcceptable(candidate, hasScheme))
-                {
-                    if (seen.Add(candidate))
-                        urls.Add(candidate);
-                }
-                else
-                {
-                    invalid.Add(raw);
-                }
+                if (seen.Add(candidate))
+                    urls.Add(candidate);
             }
-
-            return urls;
+            else
+            {
+                invalid.Add(raw);
+            }
         }
 
-        private static bool IsAcceptable(string candidate, bool hadScheme)
+        return urls;
+    }
+
+    private static bool IsAcceptable(string candidate, bool hadScheme)
+    {
+        if (candidate.Length > 4096)
+            return false;
+
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
+            return false;
+
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            return false;   // никаких file://, ftp:// и прочего
+
+        if (!string.IsNullOrEmpty(uri.UserInfo))
+            return false;   // https://user:pass@host — почти наверняка ошибка или фишинг
+
+        string host = uri.Host;
+        if (host.Length == 0)
+            return false;
+
+        if (uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6)
         {
-            if (candidate.Length > 4096)
-                return false;
-
-            if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
-                return false;
-
-            if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
-                return false;   // никаких file://, ftp:// и прочего
-
-            if (!string.IsNullOrEmpty(uri.UserInfo))
-                return false;   // https://user:pass@host — почти наверняка ошибка или фишинг
-
-            string host = uri.Host;
-            if (host.Length == 0)
-                return false;
-
-            if (uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6)
-            {
-                // «1.5» без схемы .NET превращает в IP 1.0.0.5 — это опечатка, а не ссылка
-                return hadScheme;
-            }
-
-            // Доменное имя: есть точка и буква (отсекаем «1.5», «3.14» и т.п.)
-            return host.Contains('.') && host.Any(char.IsLetter) && !host.StartsWith('.') && !host.EndsWith('.');
+            // «1.5» без схемы .NET превращает в IP 1.0.0.5 — это опечатка, а не ссылка
+            return hadScheme;
         }
+
+        // Доменное имя: есть точка и буква (отсекаем «1.5», «3.14» и т.п.)
+        return host.Contains('.') && host.Any(char.IsLetter) && !host.StartsWith('.') && !host.EndsWith('.');
     }
 }

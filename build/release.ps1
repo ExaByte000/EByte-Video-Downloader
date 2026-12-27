@@ -21,7 +21,7 @@ Push-Location $root
 try {
     dotnet tool restore
     # Не одним файлом: тогда обновление скачивает только изменившиеся файлы
-    dotnet publish src\EByteVideoDownloader -c Release -o $publish -p:PublishSingleFile=false -p:Version=$Version "-p:UpdateFeed=$UpdateFeed"
+    dotnet publish src\EByteVideoDownloader -c Release -o $publish -p:PublishSingleFile=false -p:Version=$Version -p:DebugType=none -p:DebugSymbols=false "-p:UpdateFeed=$UpdateFeed"
     if ($LASTEXITCODE) { throw 'Сборка не удалась' }
     dotnet vpk pack --runtime win-x64 --packId $PackId --packVersion $Version --packDir $publish --mainExe EByteVideoDownloader.exe `
         --packTitle 'EByte Video Downloader' --packAuthors ExaByte000 --icon src\EByteVideoDownloader\Assets\download.ico --outputDir $Output

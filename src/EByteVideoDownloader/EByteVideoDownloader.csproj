@@ -5,8 +5,6 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <RootNamespace>EByteVideoDownloader</RootNamespace>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\download.ico</ApplicationIcon>
     <Product>EByte Video Downloader</Product>
@@ -65,6 +63,16 @@
       <_Parameter1>UpdateFeed</_Parameter1>
       <_Parameter2>$(UpdateFeed)</_Parameter2>
     </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- Лицензии едут вместе с программой -->
+  <ItemGroup>
+    <None Include="..\..\LICENSE;..\..\THIRD-PARTY-NOTICES.md">
+      <Link>%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </None>
   </ItemGroup>
 
   <Target Name="CheckThirdParty" BeforeTargets="Build">

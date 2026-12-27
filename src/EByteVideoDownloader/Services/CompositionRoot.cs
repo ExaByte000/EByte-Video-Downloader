@@ -39,6 +39,7 @@ internal static class CompositionRoot
         services.AddSingleton<IShell, Shell>();
         services.AddSingleton<IAppUpdater, VelopackUpdater>();
         services.AddSingleton<AppUpdateViewModel>();
+        services.AddSingleton<ToolUpdateViewModel>();
         services.AddSingleton<IScheduler, DispatcherScheduler>();
         services.AddSingleton<NotificationCenter>();
         services.AddSingleton<LinkViewModel>();

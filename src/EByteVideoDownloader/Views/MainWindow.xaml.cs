@@ -15,7 +15,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = _model = model;
-        model.FocusRequested += Focus;
+        model.FocusRequested += FocusField;
         model.CloseRequested += Close;
         Loaded += OnLoaded;
     }
@@ -28,7 +28,7 @@ public partial class MainWindow : Window
             QueueList.ScrollIntoView(_model.Queue[^1]);
     }
 
-    private void Focus(SubmissionField field)
+    private void FocusField(SubmissionField field)
     {
         Control target = field switch
         {

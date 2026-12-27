@@ -3,8 +3,6 @@
 /// <summary>Поле ссылок и всё, что от него зависит: статус, список качества, аудиодорожки.</summary>
 public sealed class LinkViewModel : ObservableObject
 {
-    private const int MaxUrlTextChars = 1_000_000;
-
     private readonly IMediaInfoProvider _media;
     private readonly IUrlClassifier _urls;
     private readonly ISettingsService _settings;
@@ -105,6 +103,9 @@ public sealed class LinkViewModel : ObservableObject
         Raise(nameof(Status));
     }
 
+    /// <summary>Прервать получение форматов (программа закрывается).</summary>
+    public void Cancel() => _cts?.Cancel();
+
     private void Refresh() => Refreshing = RefreshAsync();
 
     // Форматы прошлой ссылки убираются сразу, иначе можно успеть скачать с чужим ID формата
@@ -118,7 +119,7 @@ public sealed class LinkViewModel : ObservableObject
         ResetFormats();
         SetStatus(null);
 
-        if (UrlText.Length > MaxUrlTextChars)
+        if (UrlText.Length > UrlInputParser.MaxTextLength)
         {
             SetStatus(() => Loc.T("Link_TooMuch"));
             return;
@@ -172,7 +173,7 @@ public sealed class LinkViewModel : ObservableObject
                 return;
             // Не ошибка загрузки: пресеты всё равно работают
             _logger.Warn(Loc.F("Log_FormatsFailed", url, ex.Message));
-            SetStatus(() => Loc.F("Link_Failed", Shorten(ex.Message, 140)));
+            SetStatus(() => Loc.F("Link_Failed", Formatting.Shorten(ex.Message, 140)));
         }
     }
 
@@ -180,7 +181,7 @@ public sealed class LinkViewModel : ObservableObject
     {
         if (info.IsPlaylist)
         {
-            SetStatus(() => Loc.F("Link_Channel", Shorten(info.Title ?? url, 60)));
+            SetStatus(() => Loc.F("Link_Channel", Formatting.Shorten(info.Title ?? url, 60)));
             return;
         }
 
@@ -190,7 +191,7 @@ public sealed class LinkViewModel : ObservableObject
         SelectedAudio = HasAudioChoice ? AudioTracks[0] : null;
         FormatsUrl = url;
 
-        string Title() => string.IsNullOrWhiteSpace(info.Title) ? Loc.T("Link_Video") : $"«{Shorten(info.Title, 55)}»";
+        string Title() => string.IsNullOrWhiteSpace(info.Title) ? Loc.T("Link_Video") : $"«{Formatting.Shorten(info.Title, 55)}»";
         string Audio() => HasAudioChoice ? Loc.F("Link_Audio", AudioTracks.Count) : string.Empty;
         SetStatus(() => info.Formats.Count > 0
             ? Loc.F("Link_Found", Title(), info.Formats.Count, Audio())
@@ -224,6 +225,4 @@ public sealed class LinkViewModel : ObservableObject
         Raise(nameof(Status));
         Raise(nameof(HasStatus));
     }
-
-    private static string Shorten(string s, int max) => s.Length <= max ? s : s[..max] + "…";
 }

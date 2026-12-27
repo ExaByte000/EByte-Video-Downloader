@@ -1,63 +1,62 @@
 ﻿using System.ComponentModel;
 using System.Windows.Input;
 
-namespace EByteVideoDownloader.ViewModels
+namespace EByteVideoDownloader.ViewModels;
+
+public enum NoticeLevel
 {
-    public enum NoticeLevel
+    /// <summary>Сообщение «для сведения», исчезает само.</summary>
+    Info,
+    /// <summary>Стоит обратить внимание, но работа не остановлена.</summary>
+    Warning,
+    /// <summary>Что-то не получилось.</summary>
+    Error
+}
+
+/// <summary>Карточка-уведомление в правом нижнем углу окна.</summary>
+public sealed class Notice : INotifyPropertyChanged
+{
+    private string _text;
+    private string? _actionText;
+
+    public Notice(NoticeLevel level, string text, bool showLogLink = false)
     {
-        /// <summary>Сообщение «для сведения», исчезает само.</summary>
-        Info,
-        /// <summary>Стоит обратить внимание, но работа не остановлена.</summary>
-        Warning,
-        /// <summary>Что-то не получилось.</summary>
-        Error
+        Level = level;
+        _text = text;
+        ShowLogLink = showLogLink;
     }
 
-    /// <summary>Карточка-уведомление в правом нижнем углу окна.</summary>
-    public sealed class Notice : INotifyPropertyChanged
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public NoticeLevel Level { get; }
+
+    /// <summary>Показывать ссылку «Подробнее — в логе».</summary>
+    public bool ShowLogLink { get; }
+
+    /// <summary>Кнопка на карточке; null — кнопки нет.</summary>
+    public string? ActionText
     {
-        private string _text;
-        private string? _actionText;
-
-        public Notice(NoticeLevel level, string text, bool showLogLink = false)
+        get => _actionText;
+        set
         {
-            Level = level;
-            _text = text;
-            ShowLogLink = showLogLink;
+            _actionText = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ActionText)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasAction)));
         }
+    }
 
-        public event PropertyChangedEventHandler? PropertyChanged;
+    public bool HasAction => _actionText != null;
+    public ICommand? Action { get; init; }
 
-        public NoticeLevel Level { get; }
-
-        /// <summary>Показывать ссылку «Подробнее — в логе».</summary>
-        public bool ShowLogLink { get; }
-
-        /// <summary>Кнопка на карточке; null — кнопки нет.</summary>
-        public string? ActionText
+    public string Text
+    {
+        get => _text;
+        set
         {
-            get => _actionText;
-            set
-            {
-                _actionText = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ActionText)));
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasAction)));
-            }
-        }
-
-        public bool HasAction => _actionText != null;
-        public ICommand? Action { get; init; }
-
-        public string Text
-        {
-            get => _text;
-            set
-            {
-                if (_text == value)
-                    return;
-                _text = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text)));
-            }
+            if (_text == value)
+                return;
+            _text = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text)));
         }
     }
 }

@@ -1,5 +1,4 @@
-﻿
-namespace EByteVideoDownloader.Tests;
+﻿namespace EByteVideoDownloader.Tests;
 
 public class PlaylistItemsParserTests
 {

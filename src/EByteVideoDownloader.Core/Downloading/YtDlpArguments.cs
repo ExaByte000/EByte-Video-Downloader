@@ -45,6 +45,8 @@ public static class YtDlpArguments
             // Название плейлиста становится именем папки: «..» вышло бы на уровень выше, «abc.» Windows не создаст
             "--replace-in-metadata", "playlist_title", @"^[\s.]+|[\s.]+$", "",
             "--replace-in-metadata", "playlist_title", "^$", "_",
+            // Имена устройств Windows (CON, NUL…) не годятся для папки
+            "--replace-in-metadata", "playlist_title", @"^(?i:con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$", @"_\g<0>",
             "--windows-filenames",
             request.WholePlaylist ? "--yes-playlist" : "--no-playlist",
         };

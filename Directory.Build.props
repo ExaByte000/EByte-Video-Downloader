@@ -1,0 +1,7 @@
+<Project>
+  <!-- Общие настройки всех проектов -->
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>

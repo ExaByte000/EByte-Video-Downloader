@@ -11,6 +11,9 @@ public static class Formatting
         return Loc.F("Unit_GB", bytes / k / k / k);
     }
 
+    /// <summary>Обрезает длинный текст для показа в интерфейсе.</summary>
+    public static string Shorten(string text, int max) => text.Length <= max ? text : text[..max] + "…";
+
     public static string Speed(double bytesPerSecond) => Loc.F("Unit_PerSecond", Size(bytesPerSecond));
 
     public static string Duration(int seconds)

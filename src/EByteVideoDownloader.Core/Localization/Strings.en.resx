@@ -143,7 +143,6 @@ Install “WebView2 Runtime” from Microsoft&apos;s website and try again.</val
   <data name="Folder_Missing" xml:space="preserve"><value>The folder “{0}” does not exist yet — it will appear after the first download.</value></data>
   <data name="Folder_ExplorerFailed" xml:space="preserve"><value>Could not open File Explorer: {0}</value></data>
   <data name="Log_Empty" xml:space="preserve"><value>The log is empty so far.</value></data>
-  <data name="Log_Skipped" xml:space="preserve"><value>Skipped, not a link: {0}</value></data>
   <data name="Log_FormatsRequest" xml:space="preserve"><value>Getting the list of formats: {0}</value></data>
   <data name="Log_Formats" xml:space="preserve"><value>{0}: formats {1}{2}</value></data>
   <data name="Log_FormatsFailed" xml:space="preserve"><value>Could not get formats for {0}: {1}</value></data>
@@ -266,4 +265,6 @@ Install “WebView2 Runtime” from Microsoft&apos;s website and try again.</val
   <data name="Upd_Latest" xml:space="preserve"><value>You have the latest version.</value></data>
   <data name="Upd_CheckFailed" xml:space="preserve"><value>Could not check for updates: {0}</value></data>
   <data name="Upd_Failed" xml:space="preserve"><value>Could not download the update: {0}</value></data>
+  <data name="Account_SignOutIncomplete" xml:space="preserve"><value>Some sign-in data could not be deleted because the files are in use. Restart the app and click “Sign out” again.</value></data>
+  <data name="Login_Blocked" xml:space="preserve"><value>This link is blocked: the sign-in window opens only Google and YouTube pages.</value></data>
 </root>

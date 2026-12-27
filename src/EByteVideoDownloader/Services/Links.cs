@@ -10,5 +10,6 @@ public static class Links
     public const string FfmpegBuild = "https://www.gyan.dev/ffmpeg/builds/";
     public const string Deno = "https://github.com/denoland/deno";
     public const string DotNet = "https://github.com/dotnet/runtime";
+    public const string Velopack = "https://github.com/velopack/velopack";
     public const string WebView2 = "https://www.nuget.org/packages/Microsoft.Web.WebView2";
 }

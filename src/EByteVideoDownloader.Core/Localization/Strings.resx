@@ -143,7 +143,6 @@
   <data name="Folder_Missing" xml:space="preserve"><value>Папка «{0}» пока не существует — она появится после первой загрузки.</value></data>
   <data name="Folder_ExplorerFailed" xml:space="preserve"><value>Не удалось открыть Проводник: {0}</value></data>
   <data name="Log_Empty" xml:space="preserve"><value>Лог пока пуст.</value></data>
-  <data name="Log_Skipped" xml:space="preserve"><value>Пропущено, это не ссылка: {0}</value></data>
   <data name="Log_FormatsRequest" xml:space="preserve"><value>Получаю список форматов: {0}</value></data>
   <data name="Log_Formats" xml:space="preserve"><value>{0}: форматов {1}{2}</value></data>
   <data name="Log_FormatsFailed" xml:space="preserve"><value>Не удалось получить форматы для {0}: {1}</value></data>
@@ -266,4 +265,6 @@
   <data name="Upd_Latest" xml:space="preserve"><value>У вас последняя версия программы.</value></data>
   <data name="Upd_CheckFailed" xml:space="preserve"><value>Не удалось проверить обновления: {0}</value></data>
   <data name="Upd_Failed" xml:space="preserve"><value>Не удалось скачать обновление: {0}</value></data>
+  <data name="Account_SignOutIncomplete" xml:space="preserve"><value>Не все данные входа удалось удалить: файлы заняты. Перезапустите программу и нажмите «Выйти» ещё раз.</value></data>
+  <data name="Login_Blocked" xml:space="preserve"><value>Этот переход заблокирован: в окне входа открываются только страницы Google и YouTube.</value></data>
 </root>

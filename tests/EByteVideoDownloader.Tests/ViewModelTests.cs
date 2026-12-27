@@ -121,7 +121,7 @@ internal sealed class FakeUi : IDialogs, IShell, IScheduler
         return BrowserWorks;
     }
     public void OpenFile(string path) { }
-    public void OpenFolder(string path) { }
+    public bool OpenFolder(string path) => true;
     public void After(TimeSpan delay, Action action) => Timers.Add(action);
 }
 
@@ -205,8 +205,9 @@ public class ViewModelTests : IDisposable
         var notify = new NotificationCenter(logger, ui, ui, ui);
         var tools = new ToolPaths(Fake.Exe, null, null);
         var model = new MainViewModel(queue, new DownloadSubmitter(queue, new UrlClassifier(), logger), new HistoryStore(_dir.Path),
-            new SettingsService(_dir.Path), new YtDlpUpdater(tools, new YtDlpRunner(tools)), new TempFolderService(), tools, logger,
-            ui, ui, notify, _link, new AccountViewModel(_cookies, ui, notify),
+            new SettingsService(_dir.Path),
+            new ToolUpdateViewModel(new YtDlpUpdater(tools, new YtDlpRunner(tools)), queue, tools, notify, logger), new TempFolderService(), tools, logger,
+            ui, ui, notify, _link, new AccountViewModel(_cookies, ui, notify, new TempFolderService()),
             new AppUpdateViewModel(_appUpdater, new SettingsService(_dir.Path), notify, logger));
         model.Folder = _dir.Path;
         return (model, downloader, ui);
@@ -227,7 +228,7 @@ public class ViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Closing_with_active_download_asks_and_respects_answer()
+    public async Task Closing_with_active_download_asks_and_respects_answer()
     {
         var (model, _, ui) = CreateMain();
         model.Link.UrlText = "https://youtu.be/a";
@@ -238,6 +239,9 @@ public class ViewModelTests : IDisposable
         ui.Answer = true;
         Assert.True(model.TryClose());
 
+        // отмена доходит до элемента очереди асинхронно
+        for (int i = 0; i < 100 && model.Queue[0].IsActive; i++)
+            await Task.Delay(20);
         Assert.Equal(2, ui.Questions);
         Assert.Equal(DownloadStatus.Canceled, model.Queue[0].Status);
         Assert.Equal(_dir.Path, new SettingsService(_dir.Path).LastPath);
@@ -297,6 +301,25 @@ public class ViewModelTests : IDisposable
         Assert.True(model.TryClose());
         Assert.Equal(1, _appUpdater.Applied);
         Assert.Equal(1, _appUpdater.Downloads);
+    }
+
+    [Fact]
+    public async Task Newer_release_after_download_is_downloaded_again()
+    {
+        _appUpdater.NewVersion = "1.1.0";
+        var (model, _, _) = CreateMain();
+        model.AppUpdate.Start();
+        await model.AppUpdate.Working;
+        model.Notifications.Items.Single(n => n.HasAction).Action!.Execute(null);
+        await model.AppUpdate.Working;
+
+        _appUpdater.NewVersion = "1.2.0";
+        model.AppUpdate.CheckCommand.Execute(null);
+        await model.AppUpdate.Working;
+        model.Notifications.Items.Single(n => n.HasAction).Action!.Execute(null);
+        await model.AppUpdate.Working;
+
+        Assert.Equal(2, _appUpdater.Downloads);
     }
 
     [Fact]

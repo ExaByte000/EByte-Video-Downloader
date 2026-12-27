@@ -1,9 +1,8 @@
-﻿namespace EByteVideoDownloader.Core.Logging
+﻿namespace EByteVideoDownloader.Core.Logging;
+
+public interface ILogger
 {
-    public interface ILogger
-    {
-        void Info(string message);
-        void Warn(string message);
-        void Error(string message);
-    }
+    void Info(string message);
+    void Warn(string message);
+    void Error(string message);
 }

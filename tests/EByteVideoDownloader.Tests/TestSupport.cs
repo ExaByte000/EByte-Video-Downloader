@@ -1,5 +1,4 @@
-﻿
-// Тесты сверяют русские тексты и меняют общее состояние, поэтому идут по очереди
+﻿// Тесты сверяют русские тексты и меняют общее состояние, поэтому идут по очереди
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
 
 namespace EByteVideoDownloader.Tests;
@@ -96,14 +95,14 @@ public static class Fake
     public static YtDlpDownloader Downloader(ICookieStore cookies, string? deno = null, string? ffmpeg = null, string? exe = null)
     {
         var tools = new ToolPaths(exe ?? Exe, ffmpeg, deno);
-        return new YtDlpDownloader(tools, new YtDlpRunner(tools), new TempFolderService(), cookies, Errors(cookies, deno != null));
+        return new YtDlpDownloader(tools, new YtDlpRunner(tools), new TempFolderService(), cookies, Errors(cookies, deno != null), new UrlClassifier());
     }
 
     public static YtDlpMediaInfoProvider Media(ICookieStore cookies)
     {
         var tools = new ToolPaths(Exe, null, null);
         return new YtDlpMediaInfoProvider(new YtDlpRunner(tools), new TempFolderService(), cookies, Errors(cookies, false),
-            new FormatListBuilder(new UrlClassifier()));
+            new FormatListBuilder(new UrlClassifier()), new UrlClassifier());
     }
 
     public static ErrorExplainer Errors(ICookieStore cookies, bool hasDeno) => new(() => cookies.IsSignedIn, hasDeno);

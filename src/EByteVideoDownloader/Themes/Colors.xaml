@@ -30,4 +30,9 @@
         <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource Accent}"/>
         <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHover}"/>
         <SolidColorBrush x:Key="AccentPressedBrush" Color="{StaticResource AccentPressed}"/>
+
+    <!-- Предупреждения, ошибки и фон карточек-уведомлений -->
+    <SolidColorBrush x:Key="WarningBrush" Color="#D9A441"/>
+    <SolidColorBrush x:Key="ErrorBrush" Color="#D9534F"/>
+    <SolidColorBrush x:Key="CardBrush" Color="#2B2B2F"/>
 </ResourceDictionary>

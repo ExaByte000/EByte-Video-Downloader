@@ -2,8 +2,6 @@
   <PropertyGroup>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <RootNamespace>EByteVideoDownloader.Core</RootNamespace>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
     <NeutralLanguage>ru</NeutralLanguage>
   </PropertyGroup>
   <ItemGroup>

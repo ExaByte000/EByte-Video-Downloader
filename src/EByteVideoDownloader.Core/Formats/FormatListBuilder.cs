@@ -5,7 +5,6 @@ namespace EByteVideoDownloader.Core.Formats;
 /// <summary>Из JSON yt-dlp делает понятный список: варианты качества и аудиодорожки.</summary>
 public sealed class FormatListBuilder
 {
-    private readonly ContainerRules _containers = new();
     private readonly IUrlClassifier _urls;
 
     public FormatListBuilder(IUrlClassifier urls) => _urls = urls;
@@ -31,7 +30,7 @@ public sealed class FormatListBuilder
 
     // У Twitch-клипов кодеки часто не указаны — показываем всё как есть
     private IEnumerable<FormatInfo> AsIs(List<RawFormat> formats) =>
-        formats.Select(f => Info(f, f.FormatId, _containers.GetFinalContainer(f.Vcodec, f.Acodec) ?? "mp4",
+        formats.Select(f => Info(f, f.FormatId, Containers.Native(f.Vcodec, f.Acodec) ?? "mkv",
             f.Acodec, f.TotalBitrate ?? f.VideoBitrate ?? f.AudioBitrate, f.FileSize));
 
     /// <summary>
@@ -45,13 +44,13 @@ public sealed class FormatListBuilder
 
         foreach (var f in all.Where(f => f.HasVideo && f.HasAudio))
             yield return Info(f, f.FormatId,
-                f.Extension is "unknown" or "" ? _containers.GetFinalContainer(f.Vcodec, f.Acodec) : f.Extension,
+                f.Extension is "unknown" or "" ? Containers.Native(f.Vcodec, f.Acodec) ?? "mkv" : f.Extension,
                 f.Acodec, f.TotalBitrate ?? f.VideoBitrate, f.FileSize);
 
         if (audioOnly.Count == 0)
         {
             foreach (var v in videoOnly)
-                yield return Info(v, v.FormatId, _containers.GetFinalContainer(v.Vcodec, null), null, v.VideoBitrate, v.FileSize);
+                yield return Info(v, v.FormatId, Containers.Native(v.Vcodec, null) ?? "mkv", null, v.VideoBitrate, v.FileSize);
             yield break;
         }
 
@@ -71,8 +70,8 @@ public sealed class FormatListBuilder
         foreach (var a in bestAudio)
         {
             // Только комбинации в родном контейнере, иначе каждый видеокодек дублировался бы ещё и в MKV
-            string? container = _containers.TryGetFinalContainer(v.Vcodec, a.Acodec);
-            if (container == null || container == "mkv")
+            string? container = Containers.Native(v.Vcodec, a.Acodec);
+            if (container == null)
                 continue;
 
             // При нескольких языках берём «лучшее аудио кодека», чтобы подставился выбранный язык

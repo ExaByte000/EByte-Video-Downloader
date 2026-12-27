@@ -359,7 +359,7 @@
                             <MenuItem Header="{loc:Tr Menu_CancelAll}" Command="{Binding CancelAllCommand}"/>
                             <MenuItem Header="{loc:Tr Menu_ClearFinished}" Command="{Binding ClearFinishedCommand}"/>
                             <Separator/>
-                            <MenuItem Header="{Binding UpdateText, Mode=OneWay}" Command="{Binding UpdateCommand}" ToolTip="{loc:Tr Menu_UpdateTip}"/>
+                            <MenuItem Header="{Binding ToolUpdate.Text, Mode=OneWay}" Command="{Binding ToolUpdate.Command}" ToolTip="{loc:Tr Menu_UpdateTip}"/>
                             <MenuItem Header="{loc:Tr Menu_OpenLog}" Command="{Binding Notifications.OpenLogCommand}"/>
                             <MenuItem Header="{loc:Tr Menu_OpenLogFolder}" Command="{Binding OpenLogFolderCommand}"/>
                             <Separator/>
@@ -402,7 +402,7 @@
                             Margin="0,8,0,0"
                             Padding="12,9,8,10"
                             CornerRadius="5"
-                            Background="#2B2B2F"
+                            Background="{StaticResource CardBrush}"
                             BorderBrush="{StaticResource BorderBrushDark}"
                             BorderThickness="1">
                         <Border.Effect>
@@ -446,10 +446,10 @@
                     </Border>
                     <DataTemplate.Triggers>
                         <DataTrigger Binding="{Binding Level}" Value="Warning">
-                            <Setter TargetName="Stripe" Property="Background" Value="#D9A441"/>
+                            <Setter TargetName="Stripe" Property="Background" Value="{StaticResource WarningBrush}"/>
                         </DataTrigger>
                         <DataTrigger Binding="{Binding Level}" Value="Error">
-                            <Setter TargetName="Stripe" Property="Background" Value="#D9534F"/>
+                            <Setter TargetName="Stripe" Property="Background" Value="{StaticResource ErrorBrush}"/>
                         </DataTrigger>
                         <DataTrigger Binding="{Binding ShowLogLink}" Value="True">
                             <Setter TargetName="LogLink" Property="Visibility" Value="Visible"/>

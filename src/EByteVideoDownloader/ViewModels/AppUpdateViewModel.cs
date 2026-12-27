@@ -11,7 +11,8 @@ public sealed class AppUpdateViewModel : ObservableObject
     private readonly ILogger _logger;
     private Notice? _card;
     private bool _busy;
-    private bool _downloaded;
+    private string? _foundVersion;
+    private string? _downloadedVersion;
 
     public AppUpdateViewModel(IAppUpdater updater, ISettingsService settings, NotificationCenter notify, ILogger logger)
     {
@@ -52,6 +53,7 @@ public sealed class AppUpdateViewModel : ObservableObject
         try
         {
             string? version = await _updater.CheckAsync();
+            _foundVersion = version;
             if (version != null)
                 Offer(Loc.F("Upd_Available", version), Loc.T("Upd_Install"));
             else if (manual)
@@ -76,13 +78,14 @@ public sealed class AppUpdateViewModel : ObservableObject
         _busy = true;
         try
         {
-            if (!_downloaded)
+            // Сверяем номер: после скачивания мог выйти ещё более новый релиз
+            if (_downloadedVersion != _foundVersion)
             {
                 var card = _card!;
                 card.ActionText = null;
                 card.Text = Loc.F("Upd_Downloading", 0);
                 await _updater.DownloadAsync(p => card.Text = Loc.F("Upd_Downloading", p));
-                _downloaded = true;
+                _downloadedVersion = _foundVersion;
                 Offer(Loc.T("Upd_Ready"), Loc.T("Upd_Restart"));
             }
             RestartRequested?.Invoke();

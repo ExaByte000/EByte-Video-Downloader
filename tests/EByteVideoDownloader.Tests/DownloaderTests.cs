@@ -120,12 +120,15 @@ public class DownloaderTests : IDisposable
     public async Task Cookies_are_passed_only_when_signed_in()
     {
         var cookies = new CookieStore(_dir.Path);
-        var (_, before) = await Run(Request("success"), Create(cookies));
+        var youtube = Request("success") with { Url = "https://www.youtube.com/success" };
+        var (_, before) = await Run(youtube, Create(cookies));
         cookies.Save(new[] { new CookieData(".youtube.com", "/", "LOGIN_INFO", "v", true, true, null) });
-        var (_, after) = await Run(Request("success"), Create(cookies));
+        var (_, after) = await Run(youtube, Create(cookies));
 
         Assert.DoesNotContain("--cookies", before.Args);
         Assert.Contains("--cookies", after.Args);
+        var (_, other) = await Run(Request("success"), Create(cookies));
+        Assert.DoesNotContain("--cookies", other.Args);   // чужому сайту куки не передаются
     }
 
     [Fact]

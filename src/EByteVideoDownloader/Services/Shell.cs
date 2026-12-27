@@ -1,6 +1,5 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics;
-using System.Windows.Threading;
 
 namespace EByteVideoDownloader.Services;
 
@@ -15,11 +14,12 @@ internal sealed class Shell : IShell
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            Explorer("/select," + path);
+            // Проводник разбирает командную строку по-своему: кавычки должны быть вокруг пути, а не всего аргумента
+            Explorer($"/select,\"{path}\"");
         }
     }
 
-    public void OpenFolder(string path) => Explorer(path);
+    public bool OpenFolder(string path) => Explorer($"\"{path}\"");
 
     public bool OpenUrl(string url)
     {
@@ -37,26 +37,19 @@ internal sealed class Shell : IShell
         }
     }
 
-    // Полный путь к explorer.exe: не запускаем случайный explorer.exe из текущей папки или PATH
-    private static void Explorer(string argument)
+    // Полный путь к explorer.exe: не запускаем случайный explorer.exe из текущей папки или PATH.
+    // Кавычки в путях Windows запрещены, поэтому выйти за пределы своих кавычек путь не может.
+    private static bool Explorer(string arguments)
     {
         string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-        var psi = new ProcessStartInfo(explorer);
-        psi.ArgumentList.Add(argument);
-        Process.Start(psi)?.Dispose();
-    }
-}
-
-internal sealed class DispatcherScheduler : IScheduler
-{
-    public void After(TimeSpan delay, Action action)
-    {
-        var timer = new DispatcherTimer { Interval = delay };
-        timer.Tick += (_, _) =>
+        try
         {
-            timer.Stop();
-            action();
-        };
-        timer.Start();
+            Process.Start(new ProcessStartInfo(explorer, arguments))?.Dispose();
+            return true;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
     }
 }

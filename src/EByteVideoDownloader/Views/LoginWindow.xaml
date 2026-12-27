@@ -46,8 +46,16 @@
 
         <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,1">
             <Grid>
-                <wv2:WebView2 x:Name="Browser"/>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <!-- Адрес открытой страницы -->
+                <TextBlock x:Name="AddressText" FontSize="12" Margin="16,4" TextTrimming="CharacterEllipsis"
+                           Foreground="{StaticResource TextSecondaryBrush}"/>
+                <wv2:WebView2 x:Name="Browser" Grid.Row="1"/>
                 <TextBlock x:Name="StatusText"
+                           Grid.Row="1"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center"
                            TextAlignment="Center"
@@ -77,7 +85,7 @@
                     Content="{loc:Tr Common_Cancel}"
                     MinWidth="110"
                     Margin="0,0,8,0"
-                    Click="CancelClick"/>
+                    IsCancel="True" Click="CancelClick"/>
         </DockPanel>
     </Grid>
 </Window>

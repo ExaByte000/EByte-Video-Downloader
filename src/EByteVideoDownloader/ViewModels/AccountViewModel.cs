@@ -8,11 +8,13 @@ public sealed class AccountViewModel : ObservableObject
     private readonly ICookieStore _cookies;
     private readonly IDialogs _dialogs;
     private readonly NotificationCenter _notify;
+    private readonly ITempFolders _temp;
     private bool _isSignedIn;
 
-    public AccountViewModel(ICookieStore cookies, IDialogs dialogs, NotificationCenter notify)
+    public AccountViewModel(ICookieStore cookies, IDialogs dialogs, NotificationCenter notify, ITempFolders temp)
     {
         _cookies = cookies;
+        _temp = temp;
         _dialogs = dialogs;
         _notify = notify;
         _isSignedIn = cookies.IsSignedIn;
@@ -48,8 +50,11 @@ public sealed class AccountViewModel : ObservableObject
                 Loc.T("Account_SignOut"), Loc.T("Common_Cancel"), Loc.T("Account_SignOutNote")))
             return;
 
-        _cookies.SignOut();
-        _notify.Info(Loc.T("Account_SignedOutDone"));
+        _temp.DeleteCookieCopies();
+        if (_cookies.SignOut())
+            _notify.Info(Loc.T("Account_SignedOutDone"));
+        else
+            _notify.Warn(Loc.T("Account_SignOutIncomplete"), showLogLink: true);
         Update();
     }
 

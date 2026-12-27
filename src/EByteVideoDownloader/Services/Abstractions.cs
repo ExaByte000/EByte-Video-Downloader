@@ -28,7 +28,8 @@ public interface IDialogs
 public interface IShell
 {
     void OpenFile(string path);
-    void OpenFolder(string path);
+    /// <summary>false, если Проводник не запустился.</summary>
+    bool OpenFolder(string path);
 
     /// <summary>Открывает ссылку в браузере; false, если не получилось.</summary>
     bool OpenUrl(string url);

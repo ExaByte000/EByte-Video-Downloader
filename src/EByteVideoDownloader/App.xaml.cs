@@ -23,6 +23,10 @@ public partial class App : Application
         Loc.Instance.Culture = Languages.Resolve(_services.GetRequiredService<ISettingsService>().Language, system);
         MainWindow = _services.GetRequiredService<MainWindow>();
         MainWindow.Show();
+
+        // Профиль окна входа не нужен: вход хранится отдельно и зашифрованно. Прежние версии оставляли в нём сеанс Google
+        var cookies = _services.GetRequiredService<ICookieStore>();
+        _ = Task.Run(cookies.ClearBrowserProfile);
     }
 
     protected override void OnExit(ExitEventArgs e)

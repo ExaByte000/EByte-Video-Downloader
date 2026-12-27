@@ -64,8 +64,9 @@ public class WindowTests
         var notify = new NotificationCenter(logger, ui, ui, ui);
         var link = new LinkViewModel(Fake.Media(cookies), new UrlClassifier(), settings, tools, logger) { Debounce = TimeSpan.Zero };
         var model = new MainViewModel(queue, new DownloadSubmitter(queue, new UrlClassifier(), logger), new HistoryStore(dir.Path),
-            settings, new YtDlpUpdater(tools, new YtDlpRunner(tools)), new TempFolderService(), tools, logger, ui, ui, notify,
-            link, new AccountViewModel(cookies, ui, notify),
+            settings,
+            new ToolUpdateViewModel(new YtDlpUpdater(tools, new YtDlpRunner(tools)), queue, tools, notify, logger), new TempFolderService(), tools, logger, ui, ui, notify,
+            link, new AccountViewModel(cookies, ui, notify, new TempFolderService()),
             new AppUpdateViewModel(new FakeAppUpdater { IsInstalled = false }, settings, notify, logger));
         var window = new MainWindow(model)
         {
@@ -161,7 +162,7 @@ public class WindowTests
             donate.Command.Execute(donate.CommandParameter);
             Assert.Equal(Links.Donate, ui.Urls[^1]);
             var links = Descendants<Button>((ItemsControl)about.FindName("ComponentsList")).ToList();
-            Assert.Equal(6, links.Count);
+            Assert.Equal(7, links.Count);
             Assert.All(links, b => Assert.True(b.Command != null && ((string)b.CommandParameter).StartsWith("https://")));
             Assert.Contains("1.0.0", string.Join(" ", Descendants<TextBlock>(about).Select(t => t.Text)));
             if (language == "en")

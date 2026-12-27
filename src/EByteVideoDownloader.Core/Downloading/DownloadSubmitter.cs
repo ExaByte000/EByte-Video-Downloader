@@ -25,8 +25,6 @@ public sealed record SubmissionResult(
 /// <summary>Проверяет ввод и ставит ссылки в очередь.</summary>
 public sealed class DownloadSubmitter
 {
-    private const int MaxUrlTextChars = 1_000_000;
-
     private readonly DownloadQueue _queue;
     private readonly IUrlClassifier _urls;
     private readonly ILogger _logger;
@@ -40,7 +38,7 @@ public sealed class DownloadSubmitter
 
     public SubmissionResult Submit(SubmissionInput input)
     {
-        if (input.UrlText.Length > MaxUrlTextChars)
+        if (input.UrlText.Length > UrlInputParser.MaxTextLength)
             return Reject(Loc.T("Download_TooMuch"), SubmissionField.Links);
 
         var urls = UrlInputParser.Parse(input.UrlText, out var invalid);
@@ -74,9 +72,6 @@ public sealed class DownloadSubmitter
             _queue.Enqueue(request);
             added++;
         }
-
-        foreach (var bad in invalid.Take(20))
-            _logger.Warn(Loc.F("Log_Skipped", bad.Length <= 80 ? bad : bad[..80] + "…"));
 
         var parts = new List<string>();
         if (added > 0)

@@ -13,15 +13,17 @@ public sealed class YtDlpMediaInfoProvider : IMediaInfoProvider
     private readonly ICookieSource _cookies;
     private readonly IErrorExplainer _errors;
     private readonly FormatListBuilder _formats;
+    private readonly IUrlClassifier _urls;
 
     public YtDlpMediaInfoProvider(YtDlpRunner runner, ITempFolders temp, ICookieSource cookies, IErrorExplainer errors,
-        FormatListBuilder formats)
+        FormatListBuilder formats, IUrlClassifier urls)
     {
         _runner = runner;
         _temp = temp;
         _cookies = cookies;
         _errors = errors;
         _formats = formats;
+        _urls = urls;
     }
 
     public async Task<MediaInfo> GetMediaInfoAsync(string url, CancellationToken cancellationToken)
@@ -30,7 +32,7 @@ public sealed class YtDlpMediaInfoProvider : IMediaInfoProvider
             return new MediaInfo(null, Array.Empty<FormatInfo>());
 
         // Куки нужны и здесь: без них YouTube может просить подтвердить, что вы не бот
-        using var temp = _cookies.IsSignedIn ? _temp.CreateTempFolder() : null;
+        using var temp = _urls.IsYouTubeUrl(url) && _cookies.IsSignedIn ? _temp.CreateTempFolder() : null;
         var args = YtDlpArguments.MediaInfo(url, temp != null ? _cookies.WriteForYtDlp(temp.Path) : null);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

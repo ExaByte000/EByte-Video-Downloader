@@ -105,18 +105,38 @@ public sealed class YtDlpRunner
         return process;
     }
 
+    // Читаем кусками: ReadLine сначала накопил бы в памяти всю строку, какой бы длинной она ни была
     private static async Task PumpAsync(StreamReader reader, Action<string> onLine)
     {
-        while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+        var line = new StringBuilder();
+        var buffer = new char[4096];
+        bool cut = false;
+        int read;
+        do
         {
-            if (line.Length == 0)
-                continue;
-            if (line.Length > MaxLineChars)
-                line = line[..MaxLineChars] + " …";
+            read = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false);
+            for (int i = 0; i < read; i++)
+            {
+                if (buffer[i] == '\n')
+                    Flush();
+                else if (line.Length < MaxLineChars)
+                    line.Append(buffer[i]);
+                else
+                    cut = true;
+            }
+        } while (read > 0);
+        Flush();
 
+        void Flush()
+        {
+            string text = line.ToString().TrimEnd('\r') + (cut ? " …" : string.Empty);
+            line.Clear();
+            cut = false;
+            if (text.Length == 0)
+                return;
             try
             {
-                onLine(line);
+                onLine(text);
             }
             catch (Exception ex)
             {
@@ -124,7 +144,6 @@ public sealed class YtDlpRunner
             }
         }
     }
-
     /// <summary>Читает первую строку, не накапливая в памяти больше maxChars символов.</summary>
     private static async Task<string?> ReadLimitedLineAsync(StreamReader reader, int maxChars, CancellationToken cancellationToken)
     {
