@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -246,4 +246,14 @@ Install “WebView2 Runtime” from Microsoft&apos;s website and try again.</val
   <data name="Error_NoFormat" xml:space="preserve"><value>This video does not have the selected format. Choose a preset, for example “Best quality in MP4”.</value></data>
   <data name="Settings_Broken" xml:space="preserve"><value>The settings file was damaged and has been reset to defaults.</value></data>
   <data name="Settings_Unreadable" xml:space="preserve"><value>Could not read the settings, defaults are used: {0}</value></data>
+  <data name="Main_SupportTip" xml:space="preserve"><value>Support the developer</value></data>
+  <data name="Menu_About" xml:space="preserve"><value>About</value></data>
+  <data name="About_Title" xml:space="preserve"><value>About</value></data>
+  <data name="About_Version" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="About_Description" xml:space="preserve"><value>Downloads video and audio from YouTube and other websites. Free and open source.</value></data>
+  <data name="About_GitHub" xml:space="preserve"><value>Source code on GitHub</value></data>
+  <data name="About_Support" xml:space="preserve"><value>♥ Support the developer</value></data>
+  <data name="About_License" xml:space="preserve"><value>Licensed under the MIT License. © ExaByte000</value></data>
+  <data name="About_Components" xml:space="preserve"><value>The app uses these components (click to open the source):</value></data>
+  <data name="Web_OpenFailed" xml:space="preserve"><value>Could not open the browser. Address: {0}</value></data>
 </root>

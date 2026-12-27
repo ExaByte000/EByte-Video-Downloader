@@ -146,6 +146,30 @@ public class WindowTests
         model.LanguageCommand.Execute("ru");
         Pump();
 
+        // «О программе»: кнопки открывают нужные адреса
+        foreach (var language in new[] { "en", "ru" })
+        {
+            model.LanguageCommand.Execute(language);
+            var about = new AboutWindow(new AboutViewModel(ui, _ => { }))
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false
+            };
+            about.Show();
+            Pump();
+            var donate = (Button)about.FindName("DonateButton");
+            donate.Command.Execute(donate.CommandParameter);
+            Assert.Equal(Links.Donate, ui.Urls[^1]);
+            var links = Descendants<Button>((ItemsControl)about.FindName("ComponentsList")).ToList();
+            Assert.Equal(6, links.Count);
+            Assert.All(links, b => Assert.True(b.Command != null && ((string)b.CommandParameter).StartsWith("https://")));
+            Assert.Contains("1.0.0", string.Join(" ", Descendants<TextBlock>(about).Select(t => t.Text)));
+            if (language == "en")
+                AssertEnglish(about);
+            about.Close();
+        }
+        var heart = Find<Button>("SupportButton");
+        Assert.True(heart.IsVisible && heart.Command != null);
+
         var login = new LoginWindow(cookies);
         Assert.StartsWith("Вход в YouTube", login.Title);
 

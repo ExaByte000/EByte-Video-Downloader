@@ -90,6 +90,16 @@ internal sealed class FakeUi : IDialogs, IShell, IScheduler
     public void ShowError(string title, string message, Action openLog) { }
     public string? PickFolder(string? initialFolder) => null;
     public bool SignIn() => false;
+    public int AboutShown { get; private set; }
+    public void ShowAbout() => AboutShown++;
+    public List<string> Urls { get; } = new();
+    public bool BrowserWorks { get; set; } = true;
+
+    public bool OpenUrl(string url)
+    {
+        Urls.Add(url);
+        return BrowserWorks;
+    }
     public void OpenFile(string path) { }
     public void OpenFolder(string path) { }
     public void After(TimeSpan delay, Action action) => Timers.Add(action);
@@ -208,6 +218,30 @@ public class ViewModelTests : IDisposable
         Assert.Equal(2, ui.Questions);
         Assert.Equal(DownloadStatus.Canceled, model.Queue[0].Status);
         Assert.Equal(_dir.Path, new SettingsService(_dir.Path).LastPath);
+    }
+
+    [Fact]
+    public void Heart_opens_donation_page_and_menu_opens_about()
+    {
+        var (model, _, ui) = CreateMain();
+
+        model.SupportCommand.Execute(null);
+        model.AboutCommand.Execute(null);
+
+        Assert.Equal(new[] { "https://www.donationalerts.com/r/exa_byte" }, ui.Urls);
+        Assert.Equal(1, ui.AboutShown);
+        Assert.Empty(model.Notifications.Items);
+    }
+
+    [Fact]
+    public void Without_browser_the_address_is_shown()
+    {
+        var (model, _, ui) = CreateMain();
+        ui.BrowserWorks = false;
+
+        model.SupportCommand.Execute(null);
+
+        Assert.Contains(Links.Donate, Assert.Single(model.Notifications.Items).Text);
     }
 
     [Fact]

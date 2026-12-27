@@ -246,4 +246,14 @@
   <data name="Item_Processing" xml:space="preserve"><value>Конвертация файла… на длинных видео это может занять около минуты</value></data>
   <data name="Log_Session" xml:space="preserve"><value>════════ Запуск {0:dd.MM.yyyy HH:mm:ss} ════════</value></data>
   <data name="Item_DateFormat" xml:space="preserve"><value>dd.MM.yyyy HH:mm</value></data>
+  <data name="Main_SupportTip" xml:space="preserve"><value>Поддержать разработчика</value></data>
+  <data name="Menu_About" xml:space="preserve"><value>О программе</value></data>
+  <data name="About_Title" xml:space="preserve"><value>О программе</value></data>
+  <data name="About_Version" xml:space="preserve"><value>Версия {0}</value></data>
+  <data name="About_Description" xml:space="preserve"><value>Скачивает видео и аудио с YouTube и других сайтов. Бесплатно и с открытым исходным кодом.</value></data>
+  <data name="About_GitHub" xml:space="preserve"><value>Исходный код на GitHub</value></data>
+  <data name="About_Support" xml:space="preserve"><value>♥ Поддержать разработчика</value></data>
+  <data name="About_License" xml:space="preserve"><value>Лицензия программы — MIT. © ExaByte000</value></data>
+  <data name="About_Components" xml:space="preserve"><value>Вместе с программой используются (нажмите, чтобы открыть исходный код):</value></data>
+  <data name="Web_OpenFailed" xml:space="preserve"><value>Не удалось открыть браузер. Адрес: {0}</value></data>
 </root>

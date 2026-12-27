@@ -21,6 +21,22 @@ internal sealed class Shell : IShell
 
     public void OpenFolder(string path) => Explorer(path);
 
+    public bool OpenUrl(string url)
+    {
+        // Только веб-ссылки: ShellExecute запустил бы и программу, окажись тут путь к файлу
+        if (!url.StartsWith("https://", StringComparison.Ordinal))
+            return false;
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+            return true;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     // Полный путь к explorer.exe: не запускаем случайный explorer.exe из текущей папки или PATH
     private static void Explorer(string argument)
     {

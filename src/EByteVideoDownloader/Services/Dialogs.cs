@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using EByteVideoDownloader.ViewModels;
 using EByteVideoDownloader.Views;
 
 namespace EByteVideoDownloader.Services;
@@ -6,8 +7,20 @@ namespace EByteVideoDownloader.Services;
 internal sealed class Dialogs : IDialogs
 {
     private readonly ICookieStore _cookies;
+    private readonly IShell _shell;
 
-    public Dialogs(ICookieStore cookies) => _cookies = cookies;
+    public Dialogs(ICookieStore cookies, IShell shell)
+    {
+        _cookies = cookies;
+        _shell = shell;
+    }
+
+    public void ShowAbout()
+    {
+        var model = new AboutViewModel(_shell,
+            url => Show(DialogKind.Warning, Loc.T("About_Title"), Loc.F("Web_OpenFailed", url)));
+        new AboutWindow(model) { Owner = Owner }.ShowDialog();
+    }
 
     private static Window? Owner => Application.Current?.MainWindow;
 

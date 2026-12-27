@@ -58,6 +58,8 @@ public sealed class MainViewModel : ObservableObject
         UpdateCommand = new RelayCommand(() => Updating = UpdateAsync(), () => _tools.HasYtDlp && !_queue.HasActive && !_isUpdating);
         OpenLogFolderCommand = new RelayCommand(notifications.OpenLogFolder);
         LanguageCommand = new RelayCommand(code => SetLanguage((string)code!));
+        AboutCommand = new RelayCommand(_dialogs.ShowAbout);
+        SupportCommand = new RelayCommand(Support);
     }
 
     /// <summary>Просьба поставить курсор в поле, где ошибка.</summary>
@@ -77,6 +79,8 @@ public sealed class MainViewModel : ObservableObject
     public ICommand UpdateCommand { get; }
     public ICommand OpenLogFolderCommand { get; }
     public ICommand LanguageCommand { get; }
+    public ICommand AboutCommand { get; }
+    public ICommand SupportCommand { get; }
 
     public bool IsRussian => Loc.Instance.Culture?.TwoLetterISOLanguageName == Languages.Russian;
     public bool IsEnglish => !IsRussian;
@@ -110,6 +114,12 @@ public sealed class MainViewModel : ObservableObject
         : Loc.F("Title_Busy", Loc.T("AppName"), _queue.RunningCount, _queue.QueuedCount);
 
     public string UpdateText => Loc.T(_isUpdating ? "Menu_UpdateBusy" : _queue.HasActive ? "Menu_UpdateAfter" : "Menu_Update");
+
+    private void Support()
+    {
+        if (!_shell.OpenUrl(Links.Donate))
+            Notifications.Warn(Loc.F("Web_OpenFailed", Links.Donate));
+    }
 
     /// <summary>Меняет язык сразу, без перезапуска.</summary>
     private void SetLanguage(string code)

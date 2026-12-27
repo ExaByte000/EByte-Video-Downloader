@@ -21,12 +21,17 @@ public interface IDialogs
 
     /// <summary>Окно входа в YouTube; true, если вход выполнен.</summary>
     bool SignIn();
+
+    void ShowAbout();
 }
 
 public interface IShell
 {
     void OpenFile(string path);
     void OpenFolder(string path);
+
+    /// <summary>Открывает ссылку в браузере; false, если не получилось.</summary>
+    bool OpenUrl(string url);
 }
 
 public interface IScheduler
