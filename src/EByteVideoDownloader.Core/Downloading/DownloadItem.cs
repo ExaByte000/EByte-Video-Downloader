@@ -28,6 +28,7 @@ namespace EByteVideoDownloader.Core.Downloading
         private int? _playlistIndex;
         private int? _playlistCount;
         private DownloadProgress? _progress;
+        private bool _processing;
         private int _errorCount;
         private string? _lastError;
         private DateTime? _finishedAt;
@@ -128,7 +129,7 @@ namespace EByteVideoDownloader.Core.Downloading
             get
             {
                 lock (_sync)
-                    return _status == DownloadStatus.Running && _progress?.Percent == null;
+                    return _status == DownloadStatus.Running && (_processing || _progress?.Percent == null);
             }
         }
 
@@ -165,7 +166,11 @@ namespace EByteVideoDownloader.Core.Downloading
                     if (_playlistTitle != null && _currentTitle != null)
                         Add(_currentTitle);
 
-                    if (_progress is { } p)
+                    if (_processing)
+                    {
+                        Add(Loc.T("Item_Processing"));
+                    }
+                    else if (_progress is { } p)
                     {
                         if (p.Percent is double pct)
                             Add($"{pct:0.0}%");
@@ -210,6 +215,7 @@ namespace EByteVideoDownloader.Core.Downloading
                 _playlistIndex = index;
                 _playlistCount = count;
                 _progress = null;
+                _processing = false;
             }
             Raise(nameof(Details), nameof(ProgressValue), nameof(IsIndeterminate));
         }
@@ -220,13 +226,24 @@ namespace EByteVideoDownloader.Core.Downloading
             {
                 _currentTitle = title;
                 _progress = null;
+                _processing = false;
             }
             Raise(nameof(DisplayTitle), nameof(Details), nameof(ProgressValue), nameof(IsIndeterminate));
         }
 
+        internal void SetProcessing()
+        {
+            lock (_sync) _processing = true;
+            Raise(nameof(Details), nameof(IsIndeterminate));
+        }
+
         internal void SetProgress(DownloadProgress progress)
         {
-            lock (_sync) _progress = progress;
+            lock (_sync)
+            {
+                _progress = progress;
+                _processing = false;
+            }
             Raise(nameof(Details), nameof(ProgressValue), nameof(IsIndeterminate));
         }
 

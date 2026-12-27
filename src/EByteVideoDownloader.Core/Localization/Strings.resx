@@ -243,4 +243,5 @@
   <data name="Quality_wav" xml:space="preserve"><value>Только аудио — WAV</value></data>
   <data name="Quality_ogg" xml:space="preserve"><value>Только аудио — OGG (Vorbis)</value></data>
   <data name="Quality_opus" xml:space="preserve"><value>Только аудио — Opus</value></data>
+  <data name="Item_Processing" xml:space="preserve"><value>Конвертация файла… на длинных видео это может занять около минуты</value></data>
 </root>

@@ -45,6 +45,8 @@ public sealed class RecordingListener : IDownloadListener
     public void OnPlaylistItem(int index, int count) { lock (_sync) Items.Add((index, count)); }
     public void OnFileStarted(string title) { lock (_sync) Files.Add(title); }
     public void OnProgress(DownloadProgress progress) { lock (_sync) Progress.Add(progress); }
+    public int Processing { get; private set; }
+    public void OnProcessing() { lock (_sync) Processing++; }
     public void OnError(string message) { lock (_sync) Errors.Add(message); }
 
     public string? FindLine(string prefix) { lock (_sync) return Output.FirstOrDefault(l => l.StartsWith(prefix)); }

@@ -75,6 +75,21 @@ public class DownloadQueueTests
     }
 
     [Fact]
+    public void Conversion_is_shown_instead_of_frozen_percent()
+    {
+        var item = new DownloadItem(1, Request("a")) { Status = DownloadStatus.Running };
+        item.SetProgress(new DownloadProgress(100, 100, null, null));
+        var listener = new RecordingListener();
+        new YtDlpOutputParser(listener).Handle("[ExtractAudio] Destination: a.mp3");
+
+        item.SetProcessing();
+
+        Assert.Equal(1, listener.Processing);
+        Assert.True(item.IsIndeterminate);
+        Assert.Contains("Конвертация", item.Details);
+    }
+
+    [Fact]
     public void Progress_is_clamped_and_zero_total_is_indeterminate()
     {
         var item = new DownloadItem(1, Request("a")) { Status = DownloadStatus.Running };

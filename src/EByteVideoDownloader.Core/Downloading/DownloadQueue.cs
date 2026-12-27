@@ -214,6 +214,7 @@ namespace EByteVideoDownloader.Core.Downloading
             public void OnPlaylistItem(int index, int count) => _item.SetPlaylistPosition(index, count);
             public void OnFileStarted(string title) => _item.SetCurrentFile(title);
             public void OnProgress(DownloadProgress progress) => _item.SetProgress(progress);
+            public void OnProcessing() => _item.SetProcessing();
             public void OnError(string message) => _item.RegisterError(message);
         }
     }

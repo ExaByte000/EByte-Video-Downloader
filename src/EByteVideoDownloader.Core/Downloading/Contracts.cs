@@ -28,6 +28,8 @@ public interface IDownloadListener
     void OnPlaylistItem(int index, int count);
     void OnFileStarted(string title);
     void OnProgress(DownloadProgress progress);
+    /// <summary>Файл скачан, ffmpeg склеивает или конвертирует его.</summary>
+    void OnProcessing();
     void OnError(string message);
 }
 

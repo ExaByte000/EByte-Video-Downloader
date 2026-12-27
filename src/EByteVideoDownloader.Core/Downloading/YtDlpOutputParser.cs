@@ -64,6 +64,11 @@ public sealed class YtDlpOutputParser
             FilesStarted++;
             _listener.OnFileStarted(TitleFromPath(m.Groups[1].Value, IsPlaylist));
         }
+        else if (line.StartsWith("[ExtractAudio]", StringComparison.Ordinal) || line.StartsWith("[Merger]", StringComparison.Ordinal)
+                 || line.StartsWith("[VideoRemuxer]", StringComparison.Ordinal))
+        {
+            _listener.OnProcessing();
+        }
         else if (NoiseRx.IsMatch(line) || line.StartsWith("Deleting original file", StringComparison.Ordinal))
         {
             return;
