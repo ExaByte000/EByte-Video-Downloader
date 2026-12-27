@@ -56,6 +56,12 @@ public sealed class AccountViewModel : ObservableObject
     private void Update()
     {
         _isSignedIn = _cookies.IsSignedIn;
+        Relocalize();
+    }
+
+    /// <summary>Обновить надписи (после входа, выхода или смены языка).</summary>
+    public void Relocalize()
+    {
         Raise(nameof(IsSignedIn));
         Raise(nameof(StatusText));
         Raise(nameof(SafetyText));

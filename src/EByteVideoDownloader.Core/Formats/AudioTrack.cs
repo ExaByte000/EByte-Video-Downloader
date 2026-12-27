@@ -4,8 +4,13 @@ using System.Text.RegularExpressions;
 namespace EByteVideoDownloader.Core.Formats;
 
 /// <summary>Аудиодорожка видео. У видео с автодубляжом их несколько: оригинал и переводы.</summary>
-public sealed class AudioTrack
+public sealed class AudioTrack : System.ComponentModel.INotifyPropertyChanged
 {
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Сменился язык интерфейса — название нужно перечитать.</summary>
+    public void RefreshTitle() => PropertyChanged?.Invoke(this, new(nameof(Title)));
+
     // Код языка подставляется в фильтр формата yt-dlp — пропускаем только безопасные символы
     private static readonly Regex SafeLanguage = new(@"^[A-Za-z0-9\-]{1,20}$", RegexOptions.Compiled);
 

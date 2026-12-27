@@ -17,6 +17,10 @@
         Background="{StaticResource BgMainBrush}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+        <!-- Название через привязку: после смены языка оно обновляется само -->
+        <DataTemplate x:Key="TitleTemplate">
+            <TextBlock Text="{Binding Title, Mode=OneWay}"/>
+        </DataTemplate>
     </Window.Resources>
     <Grid>
         <Grid Margin="20,16,20,16">
@@ -101,7 +105,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <ComboBox x:Name="FormatsComboBox"
+                    <ComboBox x:Name="FormatsComboBox" ItemTemplate="{StaticResource TitleTemplate}"
                               ItemsSource="{Binding Link.Qualities}"
                               SelectedItem="{Binding Link.SelectedQuality}"
                               MaxDropDownHeight="400"
@@ -113,7 +117,7 @@
                                 Visibility="{Binding Link.HasAudioChoice, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="{loc:Tr Main_Audio}"/>
                         <Button Content="?" Style="{StaticResource HelpButtonStyle}" Tag="audio" Click="HelpClick"/>
-                        <ComboBox x:Name="AudioComboBox"
+                        <ComboBox x:Name="AudioComboBox" ItemTemplate="{StaticResource TitleTemplate}"
                                   ItemsSource="{Binding Link.AudioTracks}"
                                   SelectedItem="{Binding Link.SelectedAudio}"
                                   MinWidth="200"
@@ -350,6 +354,12 @@
                             <MenuItem Header="{Binding UpdateText, Mode=OneWay}" Command="{Binding UpdateCommand}" ToolTip="{loc:Tr Menu_UpdateTip}"/>
                             <MenuItem Header="{loc:Tr Menu_OpenLog}" Command="{Binding Notifications.OpenLogCommand}"/>
                             <MenuItem Header="{loc:Tr Menu_OpenLogFolder}" Command="{Binding OpenLogFolderCommand}"/>
+                            <Separator/>
+                            <!-- Названия языков не переводятся: их должен узнать тот, кто не понимает текущий -->
+                            <MenuItem Header="Русский" Command="{Binding LanguageCommand}" CommandParameter="ru"
+                                      IsChecked="{Binding IsRussian, Mode=OneWay}"/>
+                            <MenuItem Header="English" Command="{Binding LanguageCommand}" CommandParameter="en"
+                                      IsChecked="{Binding IsEnglish, Mode=OneWay}"/>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>

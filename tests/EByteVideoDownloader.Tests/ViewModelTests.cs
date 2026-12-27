@@ -250,6 +250,31 @@ public class LocalizationTests
         Assert.All(keys, key => Assert.NotEqual(key, Loc.T(key)));
     }
 
+    [Fact]
+    public void English_has_the_same_keys_and_placeholders_and_no_russian_text()
+    {
+        static Dictionary<string, string> Read(string file) => System.Xml.Linq.XDocument.Load(file).Root!.Elements("data")
+            .ToDictionary(d => (string)d.Attribute("name")!, d => (string)d.Element("value")!);
+        string folder = Path.Combine(FindSources(), "EByteVideoDownloader.Core", "Localization");
+        var ru = Read(Path.Combine(folder, "Strings.resx"));
+        var en = Read(Path.Combine(folder, "Strings.en.resx"));
+        static string Placeholders(string s) => string.Join(",",
+            System.Text.RegularExpressions.Regex.Matches(s, @"\{(\d)").Select(m => m.Groups[1].Value).Distinct().OrderBy(x => x));
+
+        Assert.Equal(ru.Keys.OrderBy(k => k), en.Keys.OrderBy(k => k));
+        Assert.All(ru.Keys, k => Assert.True(Placeholders(ru[k]) == Placeholders(en[k]), "подстановки: " + k));
+        Assert.All(en, p => Assert.False(System.Text.RegularExpressions.Regex.IsMatch(p.Value, "[А-Яа-я]"), p.Key));
+    }
+
+    [Theory]
+    [InlineData(null, "ru-RU", "ru")]
+    [InlineData(null, "de-DE", "en")]
+    [InlineData("en", "ru-RU", "en")]
+    [InlineData("ru", "en-US", "ru")]
+    [InlineData("xx", "en-US", "en")]
+    public void Language_follows_windows_until_user_chooses(string? saved, string system, string expected) =>
+        Assert.Equal(expected, Languages.Resolve(saved, System.Globalization.CultureInfo.GetCultureInfo(system)).Name);
+
     private static string FindSources()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

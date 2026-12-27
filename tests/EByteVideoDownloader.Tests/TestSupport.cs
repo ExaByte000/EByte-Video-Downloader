@@ -4,6 +4,13 @@
 
 namespace EByteVideoDownloader.Tests;
 
+internal static class TestLanguage
+{
+    // Тесты сверяют русские тексты на любой системе
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    public static void Init() => Loc.Instance.Culture = Languages.Resolve(Languages.Russian, System.Globalization.CultureInfo.CurrentUICulture);
+}
+
 /// <summary>Отдельная временная папка на один тест. Настоящие настройки пользователя тесты не трогают.</summary>
 public sealed class TempDir : IDisposable
 {

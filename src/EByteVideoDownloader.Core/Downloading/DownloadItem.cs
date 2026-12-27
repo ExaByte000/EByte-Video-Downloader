@@ -199,7 +199,7 @@ namespace EByteVideoDownloader.Core.Downloading
 
         private static string FormatWhen(DateTime t)
         {
-            return t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("dd.MM.yyyy HH:mm");
+            return t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString(Loc.T("Item_DateFormat"), Loc.Instance.Culture);
         }
 
         internal void SetPlaylist(string title)

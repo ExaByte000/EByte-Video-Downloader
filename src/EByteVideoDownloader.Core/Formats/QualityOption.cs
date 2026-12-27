@@ -4,8 +4,13 @@
 /// Вариант качества: аргументы yt-dlp для выбора формата. Пресеты работают для любых ссылок,
 /// конкретные форматы — только для одного видео.
 /// </summary>
-public sealed class QualityOption
+public sealed class QualityOption : System.ComponentModel.INotifyPropertyChanged
 {
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Сменился язык интерфейса — название нужно перечитать.</summary>
+    public void RefreshTitle() => PropertyChanged?.Invoke(this, new(nameof(Title)));
+
     private readonly FormatInfo? _format;
 
     private QualityOption(string key, FormatInfo? format, params string[] args)

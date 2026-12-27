@@ -95,6 +95,16 @@ public sealed class LinkViewModel : ObservableObject
         private set => Set(ref _isLoading, value);
     }
 
+    /// <summary>Перерисовать тексты после смены языка.</summary>
+    public void Relocalize()
+    {
+        foreach (var option in Qualities)
+            option.RefreshTitle();
+        foreach (var track in AudioTracks)
+            track.RefreshTitle();
+        Raise(nameof(Status));
+    }
+
     private void Refresh() => Refreshing = RefreshAsync();
 
     // Форматы прошлой ссылки убираются сразу, иначе можно успеть скачать с чужим ID формата

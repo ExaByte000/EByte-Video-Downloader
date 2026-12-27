@@ -49,7 +49,7 @@ namespace EByteVideoDownloader.Core.Logging
                 {
                     // Разделитель запусков — только если в этот запуск что-то пишется
                     sb.Append(Environment.NewLine)
-                      .Append($"════════ Запуск {DateTime.Now:dd.MM.yyyy HH:mm:ss} ════════")
+                      .Append(Loc.F("Log_Session", DateTime.Now))
                       .Append(Environment.NewLine);
                 }
 

@@ -25,8 +25,10 @@ public class WindowTests
         Exception? failure = null;
         var thread = new Thread(() =>
         {
+            var culture = Loc.Instance.Culture;
             try { Run(); }
             catch (Exception ex) { failure = ex; }
+            finally { Loc.Instance.Culture = culture; }   // язык общий для всех тестов
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
@@ -114,6 +116,36 @@ public class WindowTests
         Assert.Contains("Ссылки:", texts);
         Assert.DoesNotContain(texts, t => t.StartsWith("Main_") || t.StartsWith("Account_"));
 
+        // Переключение на английский меняет всё на лету, в самом узком окне ничего не вылезает
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        model.LanguageCommand.Execute("en");
+        model.Link.UrlText = "https://test.invalid/multilang";
+        deadline = DateTime.Now.AddSeconds(20);
+        while (!link.Refreshing.IsCompleted && DateTime.Now < deadline)
+            Pump();
+        model.Notifications.Items.Clear();
+        Pump();
+        AssertEnglish(window);
+        Assert.Contains("Downloading", window.Title, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Best quality in MP4", SelectedText(Find<ComboBox>("FormatsComboBox")));
+        Assert.StartsWith("Original", SelectedText(Find<ComboBox>("AudioComboBox")));
+        var right = download.TranslatePoint(new Point(download.ActualWidth, 0), window).X;
+        Assert.True(right <= window.ActualWidth, $"«Download» за краем окна: {right} > {window.ActualWidth}");
+
+        model.LanguageCommand.Execute("ru");
+        Pump();
+        Assert.Contains("Лучшее качество в MP4", SelectedText(Find<ComboBox>("FormatsComboBox")));
+        Assert.Contains("Ссылки:", Descendants<TextBlock>(window).Select(t => t.Text));
+        model.LanguageCommand.Execute("en");
+        Assert.Equal("en", new SettingsService(dir.Path).Language);
+
+        var englishLogin = new LoginWindow(cookies);
+        Assert.StartsWith("Sign in to YouTube", englishLogin.Title);
+        englishLogin.Close();
+        model.LanguageCommand.Execute("ru");
+        Pump();
+
         var login = new LoginWindow(cookies);
         Assert.StartsWith("Вход в YouTube", login.Title);
 
@@ -123,6 +155,16 @@ public class WindowTests
 
         Assert.True(errors.Messages.Count == 0, "Ошибки привязок:\n" + string.Join("\n", errors.Messages.Distinct().Take(15)));
     }
+
+    private static void AssertEnglish(Window window)
+    {
+        var russian = Descendants<TextBlock>(window).Where(t => t.IsVisible)
+            .Select(t => t.Text.Replace("Тестовое видео", "")).Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, "[А-Яа-я]")).ToList();
+        Assert.True(russian.Count == 0, "остался русский текст: " + string.Join(" | ", russian));
+    }
+
+    private static string SelectedText(ComboBox box) =>
+        string.Join(" ", Descendants<TextBlock>(box).Where(t => t.IsVisible).Select(t => t.Text));
 
     private static void Pump()
     {

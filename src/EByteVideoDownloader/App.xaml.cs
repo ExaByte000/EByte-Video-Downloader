@@ -13,10 +13,14 @@ public partial class App : Application
     {
         // До создания любых служб: переносим данные из папки прежнего названия
         AppPaths.MigrateFromOldName();
+        // Сначала язык Windows (его используют сообщения при чтении настроек), потом сохранённый выбор
+        var system = System.Globalization.CultureInfo.CurrentUICulture;
+        Loc.Instance.Culture = Languages.Resolve(null, system);
         new CrashReporter(this).Attach();
         base.OnStartup(e);
 
         _services = CompositionRoot.Build();
+        Loc.Instance.Culture = Languages.Resolve(_services.GetRequiredService<ISettingsService>().Language, system);
         MainWindow = _services.GetRequiredService<MainWindow>();
         MainWindow.Show();
     }

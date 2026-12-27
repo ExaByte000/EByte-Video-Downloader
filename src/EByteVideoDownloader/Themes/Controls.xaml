@@ -308,9 +308,16 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
                         <Border x:Name="Bg" Background="Transparent" Padding="14,7">
-                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                            <StackPanel Orientation="Horizontal">
+                                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                                <!-- Отметка выбранного пункта (язык) -->
+                                <TextBlock x:Name="Mark" Text="✓" Margin="10,0,0,0" Visibility="Collapsed"/>
+                            </StackPanel>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
                                 <Setter TargetName="Bg" Property="Background" Value="{StaticResource AccentBrush}"/>
                             </Trigger>

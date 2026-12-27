@@ -244,4 +244,6 @@
   <data name="Quality_ogg" xml:space="preserve"><value>Только аудио — OGG (Vorbis)</value></data>
   <data name="Quality_opus" xml:space="preserve"><value>Только аудио — Opus</value></data>
   <data name="Item_Processing" xml:space="preserve"><value>Конвертация файла… на длинных видео это может занять около минуты</value></data>
+  <data name="Log_Session" xml:space="preserve"><value>════════ Запуск {0:dd.MM.yyyy HH:mm:ss} ════════</value></data>
+  <data name="Item_DateFormat" xml:space="preserve"><value>dd.MM.yyyy HH:mm</value></data>
 </root>

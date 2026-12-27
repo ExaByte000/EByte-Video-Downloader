@@ -57,6 +57,7 @@ public sealed class MainViewModel : ObservableObject
         ClearFinishedCommand = new RelayCommand(_queue.ClearFinished, () => _queue.HasFinished);
         UpdateCommand = new RelayCommand(() => Updating = UpdateAsync(), () => _tools.HasYtDlp && !_queue.HasActive && !_isUpdating);
         OpenLogFolderCommand = new RelayCommand(notifications.OpenLogFolder);
+        LanguageCommand = new RelayCommand(code => SetLanguage((string)code!));
     }
 
     /// <summary>Просьба поставить курсор в поле, где ошибка.</summary>
@@ -75,6 +76,10 @@ public sealed class MainViewModel : ObservableObject
     public ICommand ClearFinishedCommand { get; }
     public ICommand UpdateCommand { get; }
     public ICommand OpenLogFolderCommand { get; }
+    public ICommand LanguageCommand { get; }
+
+    public bool IsRussian => Loc.Instance.Culture?.TwoLetterISOLanguageName == Languages.Russian;
+    public bool IsEnglish => !IsRussian;
 
     public Task Updating { get; private set; } = Task.CompletedTask;
 
@@ -105,6 +110,24 @@ public sealed class MainViewModel : ObservableObject
         : Loc.F("Title_Busy", Loc.T("AppName"), _queue.RunningCount, _queue.QueuedCount);
 
     public string UpdateText => Loc.T(_isUpdating ? "Menu_UpdateBusy" : _queue.HasActive ? "Menu_UpdateAfter" : "Menu_Update");
+
+    /// <summary>Меняет язык сразу, без перезапуска.</summary>
+    private void SetLanguage(string code)
+    {
+        Loc.Instance.Culture = Languages.Resolve(code, System.Globalization.CultureInfo.CurrentUICulture);
+        _settings.Language = code;
+        _settings.Save();
+
+        // Надписи из XAML обновятся сами; здесь — те, что собраны в коде
+        Link.Relocalize();
+        Account.Relocalize();
+        foreach (var item in _queue.Items)
+            item.RefreshTexts();
+        Raise(nameof(Title));
+        Raise(nameof(UpdateText));
+        Raise(nameof(IsRussian));
+        Raise(nameof(IsEnglish));
+    }
 
     /// <summary>Вызывается, когда окно показано.</summary>
     public void Start()

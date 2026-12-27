@@ -10,6 +10,9 @@ public interface ISettingsService
     string? QualityKey { get; set; }
     bool WholePlaylist { get; set; }
 
+    /// <summary>«ru», «en» или null — как в Windows.</summary>
+    string? Language { get; set; }
+
     /// <summary>Сообщение для пользователя, если настройки пришлось сбросить.</summary>
     string? LoadWarning { get; }
 
@@ -54,6 +57,12 @@ public sealed class SettingsService : ISettingsService
         set => _data.WholePlaylist = value;
     }
 
+    public string? Language
+    {
+        get => _data.Language;
+        set => _data.Language = value;
+    }
+
     public void Save()
     {
         try
@@ -93,5 +102,6 @@ public sealed class SettingsService : ISettingsService
         public int MaxParallel { get; set; } = 2;
         public string? QualityKey { get; set; } = "mp4";
         public bool WholePlaylist { get; set; }
+        public string? Language { get; set; }
     }
 }
