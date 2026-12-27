@@ -12,7 +12,7 @@ public class DownloaderTests : IDisposable
     private YtDlpDownloader Create(ICookieStore? cookies = null, string? deno = null, string? ffmpeg = null) =>
         Fake.Downloader(cookies ?? new CookieStore(_dir.Path), deno, ffmpeg);
 
-    private DownloadRequest Request(string scenario, string quality = "best", bool whole = false, string? items = null, string? language = null) =>
+    private DownloadRequest Request(string scenario, string quality = "mp4", bool whole = false, string? items = null, string? language = null) =>
         new("https://test.invalid/" + scenario, _dir.Path, QualityOption.FindPreset(quality)!, whole, items, language);
 
     private async Task<(DownloadResult Result, RecordingListener Listener)> Run(DownloadRequest request, YtDlpDownloader? downloader = null)
@@ -62,6 +62,8 @@ public class DownloaderTests : IDisposable
     [InlineData("mkv")]
     [InlineData("mov")]
     [InlineData("avi")]
+    [InlineData("mp3")]
+    [InlineData("opus")]
     public async Task Converted_file_is_built_aside_and_then_moved(string container)
     {
         string folder = _dir.File("out");
@@ -298,18 +300,19 @@ public class QualityOptionTests
         Assert.Equal("bv+ba/b", args[1]);
     }
 
-    [Theory]
-    [InlineData("1440")]
-    [InlineData("1080")]
-    [InlineData("720")]
-    [InlineData("480")]
-    public void Resolution_presets_limit_by_short_side(string key)
+    [Fact]
+    public void Presets_are_five_containers_then_six_audio_formats()
     {
-        var args = QualityOption.FindPreset(key)!.Args.ToList();
-
-        Assert.Equal("res:" + key, args[args.IndexOf("-S") + 1]);
+        Assert.Equal(new[] { "mp4", "mkv", "mov", "webm", "avi", "mp3", "m4a", "flac", "wav", "ogg", "opus" },
+            QualityOption.Presets.Select(p => p.Key));
+        Assert.All(QualityOption.Presets, p => Assert.NotEqual("Quality_" + p.Key, p.Title));
     }
 
+    [Theory]
+    [InlineData("best", "mkv")]
+    [InlineData("1080", null)]
+    public void Old_saved_presets_are_mapped_or_dropped(string saved, string? expected) =>
+        Assert.Equal(expected, QualityOption.FindPreset(saved)?.Key);
     [Fact]
     public void Webm_preset_falls_back_to_mkv_on_sites_without_webm()
     {

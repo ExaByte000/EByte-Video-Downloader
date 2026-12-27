@@ -28,7 +28,7 @@ if (args.Contains("--dump-json"))
 foreach (var arg in args)
     Console.WriteLine("ARG:" + arg);
 
-if (args.Contains("--remux-video"))
+if (args.Contains("--print"))
 {
     string home = args.First(a => a.StartsWith("home:"))[5..].Replace("%%", "%");
     string file = Path.Combine(home, "Плейлист", "1 - ролик.mkv");

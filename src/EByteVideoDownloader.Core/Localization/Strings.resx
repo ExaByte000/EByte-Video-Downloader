@@ -179,19 +179,7 @@
   <data name="Item_Left" xml:space="preserve"><value>осталось {0}</value></data>
   <data name="Item_Preparing" xml:space="preserve"><value>Подготовка…</value></data>
   <data name="Item_Errors" xml:space="preserve"><value>ошибок: {0}</value></data>
-  <data name="Quality_best" xml:space="preserve"><value>Лучшее качество</value></data>
-  <data name="Quality_mp4" xml:space="preserve"><value>Лучшее в MP4 (H.264 + AAC, до 1080p — открывается везде)</value></data>
-  <data name="Quality_1440" xml:space="preserve"><value>До 1440p (2K)</value></data>
-  <data name="Quality_1080" xml:space="preserve"><value>До 1080p</value></data>
-  <data name="Quality_720" xml:space="preserve"><value>До 720p</value></data>
-  <data name="Quality_480" xml:space="preserve"><value>До 480p</value></data>
-  <data name="Quality_mkv" xml:space="preserve"><value>Лучшее в MKV</value></data>
-  <data name="Quality_mov" xml:space="preserve"><value>Лучшее в MOV (H.264, до 1080p)</value></data>
-  <data name="Quality_webm" xml:space="preserve"><value>Лучшее в WebM</value></data>
-  <data name="Quality_avi" xml:space="preserve"><value>Лучшее в AVI (H.264 + MP3, до 1080p)</value></data>
   <data name="Yt_MoveFailed" xml:space="preserve"><value>Не удалось перенести готовый файл в папку: {0}</value></data>
-  <data name="Quality_mp3" xml:space="preserve"><value>Только аудио — MP3</value></data>
-  <data name="Quality_m4a" xml:space="preserve"><value>Только аудио — M4A</value></data>
   <data name="Quality_Format" xml:space="preserve"><value>Формат: {0}</value></data>
   <data name="Format_NoContainer" xml:space="preserve"><value>не найден</value></data>
   <data name="Format_NoQuality" xml:space="preserve"><value>качество не найдено</value></data>
@@ -241,7 +229,18 @@
   <data name="Error_Members" xml:space="preserve"><value>Видео только для спонсоров канала. Нужен вход в аккаунт с оформленным спонсорством.</value></data>
   <data name="Error_429" xml:space="preserve"><value>YouTube временно ограничил число запросов (ошибка 429). Подождите немного или войдите в аккаунт.</value></data>
   <data name="Error_NoDeno" xml:space="preserve"><value>YouTube не отдал видео: не найден JS-движок deno (папка «deno» рядом с программой). Скопируйте программу заново вместе с этой папкой.</value></data>
-  <data name="Error_NoFormat" xml:space="preserve"><value>Выбранного формата у этого видео нет. Выберите пресет, например «Лучшее качество».</value></data>
+  <data name="Error_NoFormat" xml:space="preserve"><value>Выбранного формата у этого видео нет. Выберите пресет, например «Лучшее качество в MP4».</value></data>
   <data name="Settings_Broken" xml:space="preserve"><value>Файл настроек был повреждён и сброшен к значениям по умолчанию.</value></data>
   <data name="Settings_Unreadable" xml:space="preserve"><value>Не удалось прочитать настройки, используются значения по умолчанию: {0}</value></data>
+  <data name="Quality_mp4" xml:space="preserve"><value>Лучшее качество в MP4 (H.264, до 1080p — открывается везде)</value></data>
+  <data name="Quality_mkv" xml:space="preserve"><value>Лучшее качество в MKV</value></data>
+  <data name="Quality_mov" xml:space="preserve"><value>Лучшее качество в MOV (H.264, до 1080p)</value></data>
+  <data name="Quality_webm" xml:space="preserve"><value>Лучшее качество в WebM</value></data>
+  <data name="Quality_avi" xml:space="preserve"><value>Лучшее качество в AVI (H.264 + MP3, до 1080p)</value></data>
+  <data name="Quality_mp3" xml:space="preserve"><value>Только аудио — MP3</value></data>
+  <data name="Quality_m4a" xml:space="preserve"><value>Только аудио — M4A (AAC)</value></data>
+  <data name="Quality_flac" xml:space="preserve"><value>Только аудио — FLAC</value></data>
+  <data name="Quality_wav" xml:space="preserve"><value>Только аудио — WAV</value></data>
+  <data name="Quality_ogg" xml:space="preserve"><value>Только аудио — OGG (Vorbis)</value></data>
+  <data name="Quality_opus" xml:space="preserve"><value>Только аудио — Opus</value></data>
 </root>

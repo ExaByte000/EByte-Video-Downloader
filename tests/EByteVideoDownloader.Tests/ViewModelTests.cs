@@ -58,7 +58,7 @@ public class DownloadSubmitterTests : IDisposable
 
         Assert.Equal("fmt:313+251:webm", _downloader.Requests[0].Quality.Key);
         Assert.Equal("en-US", _downloader.Requests[0].AudioLanguage);
-        Assert.Equal("best", _downloader.Requests[1].Quality.Key);
+        Assert.Equal("mp4", _downloader.Requests[1].Quality.Key);
         Assert.Null(_downloader.Requests[1].AudioLanguage);
     }
 
@@ -144,12 +144,12 @@ public class ViewModelTests : IDisposable
     [Fact]
     public async Task Chosen_preset_survives_new_link_and_null_from_combobox()
     {
-        _link.SelectedQuality = QualityOption.FindPreset("720")!;
+        _link.SelectedQuality = QualityOption.FindPreset("mkv")!;
         _link.SelectedQuality = null!;
 
         await Enter("https://test.invalid/single");
 
-        Assert.Equal("720", _link.SelectedQuality.Key);
+        Assert.Equal("mkv", _link.SelectedQuality.Key);
     }
 
     [Theory]

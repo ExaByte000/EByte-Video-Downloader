@@ -20,38 +20,41 @@ public sealed class QualityOption
     public IReadOnlyList<string> Args { get; }
     public bool IsPreset => _format == null;
 
-    /// <summary>Файл пересобирается ffmpeg в другой контейнер.</summary>
-    public bool Converts => Args.Contains("--remux-video");
+    /// <summary>ffmpeg пересобирает файл: другой контейнер или извлечение звука.</summary>
+    public bool Converts => Args.Contains("--remux-video") || Args.Contains("-x");
     public string Title => _format == null ? Loc.T("Quality_" + Key) : Loc.F("Quality_Format", _format);
 
     public override string ToString() => Title;
 
+    // Сначала видео в порядке контейнеров списка форматов, затем только аудио.
+    // MP4, MOV и AVI берут H.264 — поэтому на YouTube это не выше 1080p.
     public static IReadOnlyList<QualityOption> Presets { get; } = new[]
     {
-        new QualityOption("best", null, "-f", "bv+ba/b"),
-        // Порядок контейнеров тот же, что в списке форматов. MP4, MOV и AVI берут H.264 — поэтому до 1080p
-        Preset("mp4", "bv+ba/b", "-S", "vcodec:h264,res,acodec:aac"),
-        Preset("mkv", "bv+ba/b"),
-        Preset("mov", "bv+ba/b", "-S", "vcodec:h264,res,acodec:aac"),
+        Video("mp4", "-S", "vcodec:h264,res,acodec:aac"),
+        Video("mkv"),
+        Video("mov", "-S", "vcodec:h264,res,acodec:aac"),
         // Не у всех сайтов есть WebM: H.264 в WebM не помещается, тогда получится MKV вместо ошибки
         new QualityOption("webm", null, "-f", "bv[ext=webm]+ba[ext=webm]/b[ext=webm]/bv+ba/b", "--merge-output-format", "webm/mkv"),
-        Preset("avi", "bv+ba/b", "-S", "vcodec:h264,res,acodec:aac"),
-        // -S res:N сравнивает по меньшей стороне кадра, поэтому вертикальные видео получают нужное качество
-        new QualityOption("1440", null, "-f", "bv+ba/b", "-S", "res:1440"),
-        new QualityOption("1080", null, "-f", "bv+ba/b", "-S", "res:1080"),
-        new QualityOption("720", null, "-f", "bv+ba/b", "-S", "res:720"),
-        new QualityOption("480", null, "-f", "bv+ba/b", "-S", "res:480"),
-        new QualityOption("mp3", null, "-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0"),
-        new QualityOption("m4a", null, "-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "m4a"),
+        Video("avi", "-S", "vcodec:h264,res,acodec:aac"),
+
+        Audio("mp3", "ba/b", "mp3", "--audio-quality", "0"),
+        Audio("m4a", "ba[ext=m4a]/ba/b", "m4a"),                    // AAC в файле .m4a
+        Audio("flac", "ba/b", "flac"),
+        Audio("wav", "ba/b", "wav"),
+        Audio("ogg", "ba/b", "vorbis", "--audio-quality", "0"),     // Vorbis в файле .ogg
+        Audio("opus", "ba[acodec^=opus]/ba/b", "opus"),
     };
 
-    private static QualityOption Preset(string container, string selector, params string[] sort) =>
-        new(container, null, new[] { "-f", selector }.Concat(sort).Concat(Containers.Args(container, merges: true)).ToArray());
+    private static QualityOption Video(string container, params string[] sort) =>
+        new(container, null, new[] { "-f", "bv+ba/b" }.Concat(sort).Concat(Containers.Args(container, merges: true)).ToArray());
+
+    private static QualityOption Audio(string key, string selector, string format, params string[] extra) =>
+        new(key, null, new[] { "-f", selector, "-x", "--audio-format", format }.Concat(extra).ToArray());
 
     public static QualityOption Default => Presets[0];
 
-    public static QualityOption? FindPreset(string? key) => Presets.FirstOrDefault(p => p.Key == key);
-
+    // «best» из прежних версий брал максимальное разрешение — то же самое делает MKV
+    public static QualityOption? FindPreset(string? key) => Presets.FirstOrDefault(p => p.Key == (key == "best" ? "mkv" : key));
     public static QualityOption FromFormat(FormatInfo format)
     {
         var id = format.FormatId ?? string.Empty;

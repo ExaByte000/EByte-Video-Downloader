@@ -91,7 +91,7 @@ public sealed class SettingsService : ISettingsService
     {
         public string? LastPath { get; set; }
         public int MaxParallel { get; set; } = 2;
-        public string? QualityKey { get; set; } = "best";
+        public string? QualityKey { get; set; } = "mp4";
         public bool WholePlaylist { get; set; }
     }
 }
