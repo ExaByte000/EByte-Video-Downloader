@@ -1,0 +1,260 @@
+using EByteVideoDownloader.Services;
+using EByteVideoDownloader.ViewModels;
+
+namespace EByteVideoDownloader.Tests;
+
+public class DownloadSubmitterTests : IDisposable
+{
+    private readonly TempDir _dir = new();
+    private readonly ManualDownloader _downloader = new();
+    private readonly DownloadQueue _queue;
+    private readonly DownloadSubmitter _submitter;
+
+    public DownloadSubmitterTests()
+    {
+        _queue = new DownloadQueue(_downloader, new NullLogger());
+        _submitter = new DownloadSubmitter(_queue, new UrlClassifier(), new NullLogger());
+    }
+
+    public void Dispose() => _dir.Dispose();
+
+    private SubmissionResult Submit(string urls, string items = "", bool whole = false, QualityOption? quality = null,
+        string? formatsUrl = null, string? language = null, string? folder = null) =>
+        _submitter.Submit(new SubmissionInput(urls, folder ?? _dir.Path, items, whole, quality ?? QualityOption.Default, language, formatsUrl));
+
+    private static readonly QualityOption Concrete =
+        QualityOption.FromFormat(new FormatInfo { FormatId = "313+251", FinalContainer = "webm" });
+
+    [Theory]
+    [InlineData("", "", SubmissionField.Links)]
+    [InlineData("привет", "", SubmissionField.Links)]
+    [InlineData("https://youtu.be/a", "10-7", SubmissionField.PlaylistItems)]
+    public void Bad_input_is_rejected_and_points_to_field(string urls, string items, SubmissionField field)
+    {
+        var result = Submit(urls, items);
+
+        Assert.False(result.Accepted);
+        Assert.Equal(field, result.Field);
+        Assert.Empty(_queue.Items);
+    }
+
+    [Fact]
+    public void Bad_folder_is_rejected() => Assert.Equal(SubmissionField.Folder, Submit("https://youtu.be/a", folder: "Videos").Field);
+
+    [Fact]
+    public void Item_numbers_turn_on_whole_playlist()
+    {
+        Submit("https://www.youtube.com/watch?v=a&list=PL1", items: "1, 3");
+
+        Assert.True(_downloader.Requests[0].WholePlaylist);
+        Assert.Equal("1,3", _downloader.Requests[0].PlaylistItems);
+    }
+
+    [Fact]
+    public void Concrete_format_and_language_stay_with_their_video_only()
+    {
+        Submit("https://youtu.be/a", quality: Concrete, formatsUrl: "https://youtu.be/a", language: "en-US");
+        Submit("https://youtu.be/b", quality: Concrete, formatsUrl: "https://youtu.be/a", language: "en-US");
+
+        Assert.Equal("fmt:313+251", _downloader.Requests[0].Quality.Key);
+        Assert.Equal("en-US", _downloader.Requests[0].AudioLanguage);
+        Assert.Equal("best", _downloader.Requests[1].Quality.Key);
+        Assert.Null(_downloader.Requests[1].AudioLanguage);
+    }
+
+    [Fact]
+    public void Duplicate_is_skipped_with_warning()
+    {
+        Submit("https://youtu.be/a");
+        var second = Submit("https://youtu.be/a");
+
+        Assert.True(second.Accepted);
+        Assert.True(second.IsWarning);
+        Assert.Single(_queue.Items);
+    }
+}
+
+internal sealed class FakeUi : IDialogs, IShell, IScheduler
+{
+    public bool Answer { get; set; }
+    public int Questions { get; private set; }
+    public List<Action> Timers { get; } = new();
+
+    public bool Confirm(DialogKind kind, string title, string message, string confirmText, string cancelText, string? note = null)
+    {
+        Questions++;
+        return Answer;
+    }
+
+    public void Show(DialogKind kind, string title, string message, string? note = null) { }
+    public void ShowError(string title, string message, Action openLog) { }
+    public string? PickFolder(string? initialFolder) => null;
+    public bool SignIn() => false;
+    public void OpenFile(string path) { }
+    public void OpenFolder(string path) { }
+    public void After(TimeSpan delay, Action action) => Timers.Add(action);
+}
+
+public class ViewModelTests : IDisposable
+{
+    private readonly TempDir _dir = new();
+    private readonly CookieStore _cookies;
+    private readonly LinkViewModel _link;
+
+    public ViewModelTests()
+    {
+        _cookies = new CookieStore(_dir.Path);
+        _link = new LinkViewModel(Fake.Media(_cookies), new UrlClassifier(), new SettingsService(_dir.Path),
+            new ToolPaths(Fake.Exe, null, null), new NullLogger()) { Debounce = TimeSpan.Zero };
+    }
+
+    public void Dispose() => _dir.Dispose();
+
+    private async Task Enter(string url)
+    {
+        _link.UrlText = url;
+        await _link.Refreshing;
+    }
+
+    [Fact]
+    public async Task Link_fills_formats_and_audio_tracks()
+    {
+        await Enter("https://test.invalid/multilang");
+
+        Assert.True(_link.Qualities.Count > QualityOption.Presets.Count);
+        Assert.True(_link.HasAudioChoice);
+        Assert.True(_link.SelectedAudio!.IsOriginal);
+        Assert.Contains("Тестовое видео", _link.Status);
+    }
+
+    [Fact]
+    public async Task Changing_link_drops_old_formats_immediately()
+    {
+        await Enter("https://test.invalid/multilang");
+        _link.SelectedQuality = _link.Qualities[^1];
+
+        _link.UrlText = string.Empty;
+
+        Assert.Equal(QualityOption.Presets.Count, _link.Qualities.Count);
+        Assert.True(_link.SelectedQuality.IsPreset);
+        Assert.False(_link.HasAudioChoice);
+        Assert.Null(_link.FormatsUrl);
+    }
+
+    [Fact]
+    public async Task Chosen_preset_survives_new_link_and_null_from_combobox()
+    {
+        _link.SelectedQuality = QualityOption.FindPreset("720")!;
+        _link.SelectedQuality = null!;
+
+        await Enter("https://test.invalid/single");
+
+        Assert.Equal("720", _link.SelectedQuality.Key);
+    }
+
+    [Theory]
+    [InlineData("мусор", "не похоже на ссылку")]
+    [InlineData("https://youtu.be/a\nhttps://youtu.be/b", "Ссылок: 2")]
+    [InlineData("https://www.youtube.com/playlist?list=PL1", "Плейлист")]
+    [InlineData("https://test.invalid/no-video", "не получен")]
+    public async Task Status_explains_what_happens(string text, string expected)
+    {
+        await Enter(text);
+
+        Assert.Contains(expected, _link.Status);
+    }
+
+    private (MainViewModel Model, ManualDownloader Downloader, FakeUi Ui) CreateMain()
+    {
+        var ui = new FakeUi();
+        var downloader = new ManualDownloader();
+        var logger = new FileLogger(_dir.File("logs"));
+        var queue = new DownloadQueue(downloader, logger);
+        var notify = new NotificationCenter(logger, ui, ui, ui);
+        var tools = new ToolPaths(Fake.Exe, null, null);
+        var model = new MainViewModel(queue, new DownloadSubmitter(queue, new UrlClassifier(), logger), new HistoryStore(_dir.Path),
+            new SettingsService(_dir.Path), new YtDlpUpdater(tools, new YtDlpRunner(tools)), new TempFolderService(), tools, logger,
+            ui, ui, notify, _link, new AccountViewModel(_cookies, ui, notify));
+        model.Folder = _dir.Path;
+        return (model, downloader, ui);
+    }
+
+    [Fact]
+    public void Download_queues_link_clears_field_and_updates_title()
+    {
+        var (model, downloader, _) = CreateMain();
+        model.Link.UrlText = "https://youtu.be/a";
+
+        model.DownloadCommand.Execute(null);
+
+        Assert.Single(downloader.Requests);
+        Assert.Equal(string.Empty, model.Link.UrlText);
+        Assert.False(model.IsQueueEmpty);
+        Assert.Contains("загружается: 1", model.Title);
+    }
+
+    [Fact]
+    public void Closing_with_active_download_asks_and_respects_answer()
+    {
+        var (model, _, ui) = CreateMain();
+        model.Link.UrlText = "https://youtu.be/a";
+        model.DownloadCommand.Execute(null);
+
+        ui.Answer = false;
+        Assert.False(model.TryClose());
+        ui.Answer = true;
+        Assert.True(model.TryClose());
+
+        Assert.Equal(2, ui.Questions);
+        Assert.Equal(DownloadStatus.Canceled, model.Queue[0].Status);
+        Assert.Equal(_dir.Path, new SettingsService(_dir.Path).LastPath);
+    }
+
+    [Fact]
+    public void Cards_are_limited_deduplicated_and_hidden_by_timer()
+    {
+        var (model, _, ui) = CreateMain();
+        for (int i = 0; i < 6; i++)
+            model.Notifications.Warn("card " + i);
+        model.Notifications.Warn("card 5");
+
+        Assert.Equal(4, model.Notifications.Items.Count);
+
+        ui.Timers.ForEach(t => t());
+        Assert.Empty(model.Notifications.Items);
+    }
+}
+
+public class LocalizationTests
+{
+    [Fact]
+    public void Every_key_used_in_code_and_xaml_exists()
+    {
+        var files = Directory.GetFiles(FindSources(), "*.*", SearchOption.AllDirectories)
+            .Where(f => (f.EndsWith(".cs") || f.EndsWith(".xaml")) && !f.Contains(@"\obj\") && !f.Contains(@"\bin\"));
+        var call = new System.Text.RegularExpressions.Regex("(?:Loc\\.[TF]\\(\"|\\{loc:Tr\\s+)([A-Za-z0-9_]+)");
+
+        var used = files.SelectMany(f => call.Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value)).Distinct().ToList();
+        var missing = used.Where(k => !k.EndsWith('_') && k != "Common_OK" && Loc.T(k) == k).ToList();
+
+        Assert.True(used.Count > 100, "ключи не найдены в исходниках");
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void Every_preset_and_help_topic_has_text()
+    {
+        var keys = QualityOption.Presets.Select(p => "Quality_" + p.Key)
+            .Concat(new[] { "Help_items", "Help_parallel", "Help_account", "Help_audio" });
+
+        Assert.All(keys, key => Assert.NotEqual(key, Loc.T(key)));
+    }
+
+    private static string FindSources()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "src")))
+            dir = dir.Parent;
+        return Path.Combine(dir!.FullName, "src");
+    }
+}

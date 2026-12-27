@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <RootNamespace>EByteVideoDownloader.Core</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NeutralLanguage>ru</NeutralLanguage>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="EByteVideoDownloader.Core.Downloading" />
+    <Using Include="EByteVideoDownloader.Core.Formats" />
+    <Using Include="EByteVideoDownloader.Core.Input" />
+    <Using Include="EByteVideoDownloader.Core.Localization" />
+    <Using Include="EByteVideoDownloader.Core.Logging" />
+    <Using Include="EByteVideoDownloader.Core.Processes" />
+    <Using Include="EByteVideoDownloader.Core.Storage" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="EByteVideoDownloader.Tests" />
+  </ItemGroup>
+</Project>

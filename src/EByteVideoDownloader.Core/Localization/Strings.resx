@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="AppName" xml:space="preserve"><value>EByte Video Downloader</value></data>
+  <data name="Title_Busy" xml:space="preserve"><value>{0} — загружается: {1}, в очереди: {2}</value></data>
+  <data name="Common_Cancel" xml:space="preserve"><value>Отмена</value></data>
+  <data name="Common_OK" xml:space="preserve"><value>OK</value></data>
+  <data name="Common_OpenLog" xml:space="preserve"><value>Открыть лог</value></data>
+  <data name="Common_SeeLog" xml:space="preserve"><value>Подробнее смотрите в логах.</value></data>
+  <data name="Common_UnknownError" xml:space="preserve"><value>неизвестная ошибка</value></data>
+  <data name="Main_Links" xml:space="preserve"><value>Ссылки:</value></data>
+  <data name="Main_LinksTip" xml:space="preserve"><value>По одной ссылке на строку: видео, плейлисты, каналы</value></data>
+  <data name="Main_LinksPlaceholder" xml:space="preserve"><value>Вставьте одну или несколько ссылок, каждая с новой строки</value></data>
+  <data name="Main_Quality" xml:space="preserve"><value>Качество:</value></data>
+  <data name="Main_QualityTip" xml:space="preserve"><value>Для одной ссылки на видео в конце списка появятся его конкретные форматы</value></data>
+  <data name="Main_Audio" xml:space="preserve"><value>Аудио:</value></data>
+  <data name="Main_Folder" xml:space="preserve"><value>Папка:</value></data>
+  <data name="Main_Browse" xml:space="preserve"><value>Выбрать…</value></data>
+  <data name="Main_BrowseTip" xml:space="preserve"><value>Выбрать папку для сохранения</value></data>
+  <data name="Main_Open" xml:space="preserve"><value>Открыть</value></data>
+  <data name="Main_OpenTip" xml:space="preserve"><value>Открыть папку в Проводнике</value></data>
+  <data name="Main_WholePlaylist" xml:space="preserve"><value>Весь плейлист</value></data>
+  <data name="Main_WholePlaylistTip" xml:space="preserve"><value>Для ссылок вида watch?v=...&amp;list=...: скачать весь плейлист, а не одно видео. Ссылки на сам плейлист и канал скачиваются целиком всегда.</value></data>
+  <data name="Main_Items" xml:space="preserve"><value>Элементы:</value></data>
+  <data name="Main_ItemsPlaceholder" xml:space="preserve"><value>1, 2, 3-6</value></data>
+  <data name="Main_Parallel" xml:space="preserve"><value>Одновременно:</value></data>
+  <data name="Main_RemoveTip" xml:space="preserve"><value>Отменить загрузку или убрать из списка</value></data>
+  <data name="Main_EmptyQueue" xml:space="preserve"><value>Здесь появятся загрузки. Вставьте ссылки и нажмите «Скачать».</value></data>
+  <data name="Main_Download" xml:space="preserve"><value>Скачать</value></data>
+  <data name="Main_MoreTip" xml:space="preserve"><value>Ещё: обновить yt-dlp, отменить всё, очистить готовые, открыть лог</value></data>
+  <data name="Menu_CancelAll" xml:space="preserve"><value>Отменить все загрузки</value></data>
+  <data name="Menu_ClearFinished" xml:space="preserve"><value>Очистить завершённые</value></data>
+  <data name="Menu_Update" xml:space="preserve"><value>Обновить yt-dlp</value></data>
+  <data name="Menu_UpdateBusy" xml:space="preserve"><value>Обновление yt-dlp…</value></data>
+  <data name="Menu_UpdateAfter" xml:space="preserve"><value>Обновить yt-dlp (после загрузок)</value></data>
+  <data name="Menu_UpdateTip" xml:space="preserve"><value>Сайты часто меняются — если загрузки перестали работать, сначала обновите yt-dlp</value></data>
+  <data name="Menu_OpenLog" xml:space="preserve"><value>Открыть лог</value></data>
+  <data name="Menu_OpenLogFolder" xml:space="preserve"><value>Открыть папку с логами</value></data>
+  <data name="Notice_LogLink" xml:space="preserve"><value>Подробнее — в логе</value></data>
+  <data name="Notice_Hide" xml:space="preserve"><value>Скрыть</value></data>
+  <data name="Account_Label" xml:space="preserve"><value>YouTube:</value></data>
+  <data name="Account_SignedOut" xml:space="preserve"><value>вход не выполнен</value></data>
+  <data name="Account_SignedIn" xml:space="preserve"><value>✓ вход выполнен</value></data>
+  <data name="Account_SignIn" xml:space="preserve"><value>Войти</value></data>
+  <data name="Account_SignInAgain" xml:space="preserve"><value>Войти заново</value></data>
+  <data name="Account_SignOut" xml:space="preserve"><value>Выйти</value></data>
+  <data name="Account_SignInTip" xml:space="preserve"><value>🔒 Пароль вводится на странице Google — программа его не видит. Данные входа хранятся только на этом компьютере в зашифрованном виде и никуда не отправляются.</value></data>
+  <data name="Account_SignOutTip" xml:space="preserve"><value>Полностью удалить сохранённые данные входа с этого компьютера</value></data>
+  <data name="Account_HelpTip" xml:space="preserve"><value>Безопасно ли входить? Нажмите, чтобы узнать</value></data>
+  <data name="Account_Safety" xml:space="preserve"><value>🔒 пароль не виден программе, данные только на вашем ПК</value></data>
+  <data name="Account_SafetySignedIn" xml:space="preserve"><value>🔒 данные зашифрованы и только на вашем ПК</value></data>
+  <data name="Account_SafetyTip" xml:space="preserve"><value>Куки входа зашифрованы средствами Windows и никуда не отправляются: программа использует их только для запросов к YouTube, как обычный браузер. Расшифровать их можно только под вашей учётной записью Windows на этом компьютере.</value></data>
+  <data name="Account_Done" xml:space="preserve"><value>🔒 Вход выполнен. Данные входа зашифрованы и хранятся только на этом компьютере — никуда не отправляются.</value></data>
+  <data name="Account_OpenFailed" xml:space="preserve"><value>Не удалось открыть окно входа</value></data>
+  <data name="Account_SignOutTitle" xml:space="preserve"><value>Выйти из аккаунта YouTube?</value></data>
+  <data name="Account_SignOutText" xml:space="preserve"><value>Сохранённые данные входа будут полностью удалены с этого компьютера. Войти снова можно в любой момент.</value></data>
+  <data name="Account_SignOutNote" xml:space="preserve"><value>🔒 Данные входа никогда никуда не отправлялись — они хранились только у вас.</value></data>
+  <data name="Account_SignedOutDone" xml:space="preserve"><value>Вы вышли из аккаунта YouTube, данные входа удалены с компьютера.</value></data>
+  <data name="Help_items" xml:space="preserve"><value>Какие видео плейлиста скачать.
+
+Через запятую — отдельные номера, через дефис — диапазон. Пример: 1, 3, 5, 7-10 скачает видео 1, 3, 5, 7, 8, 9 и 10.
+
+Пусто — весь плейлист. Если номера указаны, плейлист скачается с выбранными видео даже без галочки «Весь плейлист»: достаточно вставить ссылку на плейлист или на видео из него.
+
+На одиночные видео не влияет.</value></data>
+  <data name="Help_parallel" xml:space="preserve"><value>Сколько ссылок из очереди скачивается одновременно.
+
+Например, при значении 2: пока качаются первые две ссылки, остальные ждут со статусом «В очереди» и запускаются сами, когда освобождается место.
+
+Видео внутри одного плейлиста скачиваются по очереди.</value></data>
+  <data name="Help_account" xml:space="preserve"><value>Зачем входить: иногда YouTube просит подтвердить, что вы не бот, и не даёт скачивать. Вход в аккаунт это решает.
+
+🔒 Это безопасно:
+✓ Пароль вы вводите на официальной странице Google — программа его не видит и не сохраняет.
+✓ Сохраняются только данные входа (куки) YouTube — в зашифрованном виде и только на этом компьютере.
+✓ Куки никуда не отправляются: ни разработчику, ни третьим лицам. Они используются только для запросов к YouTube — так же, как в браузере.
+✓ Расшифровать их можно только под вашей учётной записью Windows: копия файла на другом компьютере бесполезна.
+✓ Кнопка «Выйти» полностью удаляет их с компьютера.
+
+Окно входа — встроенный браузер программы, ваши Chrome, Edge и другие браузеры оно не трогает.</value></data>
+  <data name="Help_audio" xml:space="preserve"><value>Некоторые видео на YouTube озвучены на нескольких языках (автоперевод).
+
+«Оригинальная» — дорожка, на которой видео записал автор. Она выбрана по умолчанию.
+
+Если выбрать другой язык, скачается видео с этой озвучкой. Если у какого-то видео нужного языка нет, скачается оригинальная дорожка.</value></data>
+  <data name="Login_Title" xml:space="preserve"><value>Вход в YouTube — безопасно: пароль не виден программе</value></data>
+  <data name="Login_Heading" xml:space="preserve"><value>🔒 Ваши данные в безопасности</value></data>
+  <data name="Login_Point1" xml:space="preserve"><value>✓ Пароль вы вводите на официальной странице Google — программа его не видит и не сохраняет.</value></data>
+  <data name="Login_Point2" xml:space="preserve"><value>✓ Сохраняются только данные входа (куки) YouTube — в зашифрованном виде, только на этом компьютере.</value></data>
+  <data name="Login_Point3" xml:space="preserve"><value>✓ Куки никуда не отправляются: ни разработчику, ни на посторонние сервера. Они используются только для запросов к YouTube, как в обычном браузере.</value></data>
+  <data name="Login_Point4" xml:space="preserve"><value>✓ Расшифровать их можно только под вашей учётной записью Windows. Кнопка «Выйти» удаляет их полностью.</value></data>
+  <data name="Login_Loading" xml:space="preserve"><value>Загрузка…</value></data>
+  <data name="Login_NotYet" xml:space="preserve"><value>Вход ещё не выполнен</value></data>
+  <data name="Login_Ready" xml:space="preserve"><value>✓ Вход выполнен — нажмите «Готово». Данные останутся только на этом ПК</value></data>
+  <data name="Login_Done" xml:space="preserve"><value>Готово</value></data>
+  <data name="Login_DoneTip" xml:space="preserve"><value>Сохранить вход на этом компьютере (в зашифрованном виде, никуда не отправляется)</value></data>
+  <data name="Login_NoWebView" xml:space="preserve"><value>На компьютере не найден компонент Microsoft Edge WebView2, нужный для окна входа.
+
+Установите его с сайта Microsoft («WebView2 Runtime») и попробуйте снова.</value></data>
+  <data name="Login_Failed" xml:space="preserve"><value>Не удалось открыть окно входа: {0}</value></data>
+  <data name="Login_IncompleteTitle" xml:space="preserve"><value>Вход ещё не завершён</value></data>
+  <data name="Login_IncompleteText" xml:space="preserve"><value>Войдите в аккаунт Google в этом окне и после этого нажмите «Готово».</value></data>
+  <data name="Login_SaveFailed" xml:space="preserve"><value>Не удалось сохранить вход</value></data>
+  <data name="Login_SaveFailedNote" xml:space="preserve"><value>Попробуйте ещё раз. Если ошибка повторится — перезапустите программу.</value></data>
+  <data name="Start_NoYtDlpTitle" xml:space="preserve"><value>Не найден yt-dlp.exe</value></data>
+  <data name="Start_NoYtDlpText" xml:space="preserve"><value>Без него программа не может скачивать. Скопируйте программу заново вместе с файлом yt-dlp.exe.</value></data>
+  <data name="Start_NoFfmpeg" xml:space="preserve"><value>Не найдена папка «ffmpeg». Видео в высоком качестве и MP3 могут не скачаться — скопируйте программу заново целиком.</value></data>
+  <data name="Start_NoDeno" xml:space="preserve"><value>Не найдена папка «deno». YouTube может отдавать только превью вместо видео — скопируйте программу заново целиком.</value></data>
+  <data name="Link_NotALink" xml:space="preserve"><value>Это не похоже на ссылку</value></data>
+  <data name="Link_TooMuch" xml:space="preserve"><value>Слишком много текста — вставьте только ссылки</value></data>
+  <data name="Link_Many" xml:space="preserve"><value>Ссылок: {0}. Для нескольких ссылок доступны пресеты качества</value></data>
+  <data name="Link_ManyInvalid" xml:space="preserve"><value> · не похоже на ссылку: {0}</value></data>
+  <data name="Link_Playlist" xml:space="preserve"><value>Плейлист — доступны пресеты качества</value></data>
+  <data name="Link_Loading" xml:space="preserve"><value>Получаю список форматов… Можно не ждать и сразу нажать «Скачать»</value></data>
+  <data name="Link_Channel" xml:space="preserve"><value>«{0}» — плейлист или канал, доступны пресеты качества</value></data>
+  <data name="Link_Video" xml:space="preserve"><value>Видео</value></data>
+  <data name="Link_Audio" xml:space="preserve"><value> · аудиодорожек: {0}</value></data>
+  <data name="Link_Found" xml:space="preserve"><value>✓ {0} · форматов: {1} (в конце списка «Качество»){2}</value></data>
+  <data name="Link_NoFormats" xml:space="preserve"><value>{0} · отдельных форматов нет, используйте пресеты</value></data>
+  <data name="Link_Failed" xml:space="preserve"><value>Список форматов не получен — можно скачать с пресетом. {0}</value></data>
+  <data name="Download_TooMuch" xml:space="preserve"><value>Слишком много текста в поле ссылок. Вставьте только ссылки.</value></data>
+  <data name="Download_NoValidLinks" xml:space="preserve"><value>В поле нет ни одной ссылки — проверьте, что скопировали адрес видео целиком.</value></data>
+  <data name="Download_NoLinks" xml:space="preserve"><value>Вставьте хотя бы одну ссылку.</value></data>
+  <data name="Download_Folder" xml:space="preserve"><value>Папка для сохранения: {0}</value></data>
+  <data name="Download_Items" xml:space="preserve"><value>Поле «Элементы»: {0}</value></data>
+  <data name="Download_QueueFull" xml:space="preserve"><value>В очереди может быть не больше {0} загрузок. Свободно мест: {1}, а ссылок: {2}.</value></data>
+  <data name="Download_Added" xml:space="preserve"><value>Добавлено в очередь</value></data>
+  <data name="Download_AddedMany" xml:space="preserve"><value>Добавлено в очередь: {0}</value></data>
+  <data name="Download_Duplicates" xml:space="preserve"><value>уже в очереди: {0}</value></data>
+  <data name="Download_Skipped" xml:space="preserve"><value>пропущено строк, не похожих на ссылку: {0}</value></data>
+  <data name="Result_Done" xml:space="preserve"><value>Готово: {0}</value></data>
+  <data name="Result_Partial" xml:space="preserve"><value>Скачано, но часть видео не удалась ({0}): {1}</value></data>
+  <data name="Result_Failed" xml:space="preserve"><value>Не удалось скачать «{0}»: {1}</value></data>
+  <data name="Update_Running" xml:space="preserve"><value>Обновляю yt-dlp…</value></data>
+  <data name="Update_Done" xml:space="preserve"><value>yt-dlp обновлён (или уже последней версии).</value></data>
+  <data name="Update_FailedTitle" xml:space="preserve"><value>Не удалось обновить yt-dlp</value></data>
+  <data name="Update_FailedText" xml:space="preserve"><value>Проверьте подключение к интернету. Если программа лежит в Program Files, у неё может не быть прав на замену файла — перенесите её в другую папку.</value></data>
+  <data name="Update_Timeout" xml:space="preserve"><value>обновление не завершилось за 5 минут</value></data>
+  <data name="Folder_Pick" xml:space="preserve"><value>Выберите папку загрузки</value></data>
+  <data name="Folder_Missing" xml:space="preserve"><value>Папка «{0}» пока не существует — она появится после первой загрузки.</value></data>
+  <data name="Folder_ExplorerFailed" xml:space="preserve"><value>Не удалось открыть Проводник: {0}</value></data>
+  <data name="Log_Empty" xml:space="preserve"><value>Лог пока пуст.</value></data>
+  <data name="Log_Skipped" xml:space="preserve"><value>Пропущено, это не ссылка: {0}</value></data>
+  <data name="Log_FormatsRequest" xml:space="preserve"><value>Получаю список форматов: {0}</value></data>
+  <data name="Log_Formats" xml:space="preserve"><value>{0}: форматов {1}{2}</value></data>
+  <data name="Log_FormatsFailed" xml:space="preserve"><value>Не удалось получить форматы для {0}: {1}</value></data>
+  <data name="Log_Start" xml:space="preserve"><value>#{0} Старт: {1} ({2})</value></data>
+  <data name="Log_Done" xml:space="preserve"><value>#{0} Готово: {1}</value></data>
+  <data name="Log_Partial" xml:space="preserve"><value>#{0} Завершено с ошибками ({1}): {2}</value></data>
+  <data name="Log_Canceled" xml:space="preserve"><value>#{0} Отменено</value></data>
+  <data name="Log_Canceling" xml:space="preserve"><value>#{0} Отмена…</value></data>
+  <data name="Log_Unexpected" xml:space="preserve"><value>#{0} Непредвиденная ошибка: {1}</value></data>
+  <data name="Close_UpdatingTitle" xml:space="preserve"><value>Идёт обновление yt-dlp</value></data>
+  <data name="Close_UpdatingText" xml:space="preserve"><value>Дождитесь его завершения — обычно это несколько секунд. Если закрыть программу сейчас, файл yt-dlp.exe может повредиться.</value></data>
+  <data name="Close_Both" xml:space="preserve"><value>Загружается: {0}, ждут в очереди: {1}.</value></data>
+  <data name="Close_Running" xml:space="preserve"><value>Сейчас загружается: {0}.</value></data>
+  <data name="Close_Queued" xml:space="preserve"><value>В очереди ждут: {0}.</value></data>
+  <data name="Close_Title" xml:space="preserve"><value>Загрузки ещё не закончены</value></data>
+  <data name="Close_Text" xml:space="preserve"><value>{0} Если выйти сейчас, они будут прерваны, а недокачанные файлы удалены.</value></data>
+  <data name="Close_Confirm" xml:space="preserve"><value>Прервать и выйти</value></data>
+  <data name="Close_Stay" xml:space="preserve"><value>Продолжить загрузку</value></data>
+  <data name="Close_Note" xml:space="preserve"><value>Прерванные загрузки останутся в списке со статусом «Отменено» — их можно будет скачать заново.</value></data>
+  <data name="Crash_Critical" xml:space="preserve"><value>Критическая ошибка</value></data>
+  <data name="Crash_Unexpected" xml:space="preserve"><value>Непредвиденная ошибка</value></data>
+  <data name="Crash_WillClose" xml:space="preserve"><value>Программа будет закрыта. {0}</value></data>
+  <data name="Crash_Details" xml:space="preserve"><value>Подробности записаны в {0}</value></data>
+  <data name="Item_Playlist" xml:space="preserve"><value>Плейлист: {0}</value></data>
+  <data name="Item_Queued" xml:space="preserve"><value>В очереди</value></data>
+  <data name="Item_Canceled" xml:space="preserve"><value>Отменено</value></data>
+  <data name="Item_Failed" xml:space="preserve"><value>Ошибка{0}: {1}</value></data>
+  <data name="Item_Done" xml:space="preserve"><value>Готово</value></data>
+  <data name="Item_DoneCount" xml:space="preserve"><value>Готово · видео: {0}</value></data>
+  <data name="Item_Partial" xml:space="preserve"><value>Готово, но с ошибками ({0}){1}. Последняя: {2}</value></data>
+  <data name="Item_Of" xml:space="preserve"><value>{0} из {1}</value></data>
+  <data name="Item_Number" xml:space="preserve"><value>№{0}</value></data>
+  <data name="Item_Left" xml:space="preserve"><value>осталось {0}</value></data>
+  <data name="Item_Preparing" xml:space="preserve"><value>Подготовка…</value></data>
+  <data name="Item_Errors" xml:space="preserve"><value>ошибок: {0}</value></data>
+  <data name="Quality_best" xml:space="preserve"><value>Лучшее качество</value></data>
+  <data name="Quality_mp4" xml:space="preserve"><value>Лучшее в MP4 (H.264 + AAC, до 1080p — открывается везде)</value></data>
+  <data name="Quality_1440" xml:space="preserve"><value>До 1440p (2K)</value></data>
+  <data name="Quality_1080" xml:space="preserve"><value>До 1080p</value></data>
+  <data name="Quality_720" xml:space="preserve"><value>До 720p</value></data>
+  <data name="Quality_480" xml:space="preserve"><value>До 480p</value></data>
+  <data name="Quality_mp3" xml:space="preserve"><value>Только аудио — MP3</value></data>
+  <data name="Quality_m4a" xml:space="preserve"><value>Только аудио — M4A</value></data>
+  <data name="Quality_Format" xml:space="preserve"><value>Формат: {0}</value></data>
+  <data name="Format_NoContainer" xml:space="preserve"><value>не найден</value></data>
+  <data name="Format_NoQuality" xml:space="preserve"><value>качество не найдено</value></data>
+  <data name="Format_NoSound" xml:space="preserve"><value>{0}/без аудио</value></data>
+  <data name="Format_NoCodec" xml:space="preserve"><value>кодек не найден</value></data>
+  <data name="Format_NoSize" xml:space="preserve"><value>размер неизвестен</value></data>
+  <data name="Audio_Original" xml:space="preserve"><value>Оригинальная</value></data>
+  <data name="Audio_OriginalNamed" xml:space="preserve"><value>Оригинальная — {0}</value></data>
+  <data name="Unit_B" xml:space="preserve"><value>{0:0} Б</value></data>
+  <data name="Unit_KB" xml:space="preserve"><value>{0:0.#} КБ</value></data>
+  <data name="Unit_MB" xml:space="preserve"><value>{0:0.#} МБ</value></data>
+  <data name="Unit_GB" xml:space="preserve"><value>{0:0.##} ГБ</value></data>
+  <data name="Unit_PerSecond" xml:space="preserve"><value>{0}/с</value></data>
+  <data name="Items_Bounds" xml:space="preserve"><value>«{0}»: у диапазона должны быть начало и конец, например 7-10.</value></data>
+  <data name="Items_Reversed" xml:space="preserve"><value>«{0}»: начало диапазона больше конца. Наверное, имелось в виду {1}-{2}.</value></data>
+  <data name="Items_Unclear" xml:space="preserve"><value>«{0}»: непонятная запись. Пример: 1, 3, 5, 7-10.</value></data>
+  <data name="Items_Empty" xml:space="preserve"><value>Укажите номера видео, например 1, 3, 5, 7-10.</value></data>
+  <data name="Items_Chars" xml:space="preserve"><value>«{0}»: можно использовать только цифры, запятые и дефис. Пример: 1, 3, 5, 7-10.</value></data>
+  <data name="Items_TooBig" xml:space="preserve"><value>«{0}»: слишком большой номер.</value></data>
+  <data name="Items_Zero" xml:space="preserve"><value>«{0}»: нумерация видео начинается с 1.</value></data>
+  <data name="Dest_Choose" xml:space="preserve"><value>Выберите папку загрузки.</value></data>
+  <data name="Dest_NotFull" xml:space="preserve"><value>«{0}»: укажите полный путь, например C:\Users\{1}\Videos.</value></data>
+  <data name="Dest_Device" xml:space="preserve"><value>«{0}»: такие пути не поддерживаются. Укажите обычный путь, например C:\Videos.</value></data>
+  <data name="Dest_Invalid" xml:space="preserve"><value>«{0}»: некорректный путь ({1}).</value></data>
+  <data name="Dest_BadChars" xml:space="preserve"><value>«{0}»: путь содержит недопустимые символы.</value></data>
+  <data name="Dest_BadName" xml:space="preserve"><value>«{0}»: имя «{1}» нельзя использовать в Windows (зарезервировано или заканчивается точкой/пробелом).</value></data>
+  <data name="Dest_IsFile" xml:space="preserve"><value>«{0}» — это файл, а не папка.</value></data>
+  <data name="Dest_NoDrive" xml:space="preserve"><value>Диск «{0}» недоступен (не подключён или отсутствует).</value></data>
+  <data name="Dest_System" xml:space="preserve"><value>«{0}» — системная папка. Выберите другую, например «Загрузки» или «Видео».</value></data>
+  <data name="Dest_NoAccess" xml:space="preserve"><value>Нет прав на запись в «{0}». Выберите другую папку.</value></data>
+  <data name="Dest_Failed" xml:space="preserve"><value>Не удалось подготовить папку «{0}»: {1}</value></data>
+  <data name="Dest_LowSpace" xml:space="preserve"><value>На диске {0} осталось мало места: {1}.</value></data>
+  <data name="Yt_Timeout" xml:space="preserve"><value>сайт слишком долго не отвечает</value></data>
+  <data name="Yt_NoData" xml:space="preserve"><value>yt-dlp не вернул данных о видео</value></data>
+  <data name="Yt_BadAnswer" xml:space="preserve"><value>yt-dlp вернул неожиданный ответ</value></data>
+  <data name="Yt_TooBig" xml:space="preserve"><value>слишком большой ответ yt-dlp</value></data>
+  <data name="Yt_NoTemp" xml:space="preserve"><value>Не удалось создать временную папку: {0}</value></data>
+  <data name="Yt_NotFound" xml:space="preserve"><value>Не найден {0}</value></data>
+  <data name="Yt_ExitCode" xml:space="preserve"><value>yt-dlp завершился с кодом {0}</value></data>
+  <data name="Yt_StartFailed" xml:space="preserve"><value>Не удалось запустить yt-dlp: {0}</value></data>
+  <data name="Yt_RunFailed" xml:space="preserve"><value>Ошибка запуска yt-dlp: {0}</value></data>
+  <data name="Error_Bot" xml:space="preserve"><value>YouTube просит подтвердить, что вы не бот. Нажмите «Войти в YouTube» и войдите в аккаунт — после этого загрузка заработает.</value></data>
+  <data name="Error_BotSignedIn" xml:space="preserve"><value>YouTube просит подтвердить, что вы не бот, даже с выполненным входом. Попробуйте войти заново (кнопка «Войти в YouTube») или повторите позже.</value></data>
+  <data name="Error_Age" xml:space="preserve"><value>Видео с ограничением по возрасту. Нажмите «Войти в YouTube» и войдите в аккаунт, где подтверждён возраст.</value></data>
+  <data name="Error_AgeSignedIn" xml:space="preserve"><value>Видео с ограничением по возрасту, а в аккаунте, через который выполнен вход, возраст не подтверждён.</value></data>
+  <data name="Error_Private" xml:space="preserve"><value>Это приватное видео. Скачать его можно, только если войти в аккаунт, которому владелец дал доступ.</value></data>
+  <data name="Error_Members" xml:space="preserve"><value>Видео только для спонсоров канала. Нужен вход в аккаунт с оформленным спонсорством.</value></data>
+  <data name="Error_429" xml:space="preserve"><value>YouTube временно ограничил число запросов (ошибка 429). Подождите немного или войдите в аккаунт.</value></data>
+  <data name="Error_NoDeno" xml:space="preserve"><value>YouTube не отдал видео: не найден JS-движок deno (папка «deno» рядом с программой). Скопируйте программу заново вместе с этой папкой.</value></data>
+  <data name="Error_NoFormat" xml:space="preserve"><value>Выбранного формата у этого видео нет. Выберите пресет, например «Лучшее качество».</value></data>
+  <data name="Settings_Broken" xml:space="preserve"><value>Файл настроек был повреждён и сброшен к значениям по умолчанию.</value></data>
+  <data name="Settings_Unreadable" xml:space="preserve"><value>Не удалось прочитать настройки, используются значения по умолчанию: {0}</value></data>
+</root>

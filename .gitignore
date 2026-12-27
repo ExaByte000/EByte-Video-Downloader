@@ -1,10 +1,9 @@
-﻿bin/
+bin/
 obj/
 .vs/
 *.user
+publish/
+logs/
 
-# ffmpeg слишком большой для git (GitHub не принимает файлы > 100 МБ); берётся из C:\ProgramData\chocolatey\lib\ffmpeg\tools\ffmpeg\bin
-ffmpeg/*.exe
-
-# deno (~97 МБ) — официальная сборка https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip
-deno/*.exe
+# Сторонние программы: слишком большие для git, где взять — third_party/README.md
+third_party/**/*.exe

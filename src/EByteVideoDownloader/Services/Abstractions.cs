@@ -1,0 +1,35 @@
+﻿namespace EByteVideoDownloader.Services;
+
+// Всё, что требует окон и Windows, спрятано за интерфейсами — модели представления можно проверять тестами.
+
+public enum DialogKind
+{
+    Question,
+    Info,
+    Warning,
+    Error
+}
+
+public interface IDialogs
+{
+    bool Confirm(DialogKind kind, string title, string message, string confirmText, string cancelText, string? note = null);
+    void Show(DialogKind kind, string title, string message, string? note = null);
+    void ShowError(string title, string message, Action openLog);
+
+    /// <summary>Выбранная папка или null.</summary>
+    string? PickFolder(string? initialFolder);
+
+    /// <summary>Окно входа в YouTube; true, если вход выполнен.</summary>
+    bool SignIn();
+}
+
+public interface IShell
+{
+    void OpenFile(string path);
+    void OpenFolder(string path);
+}
+
+public interface IScheduler
+{
+    void After(TimeSpan delay, Action action);
+}

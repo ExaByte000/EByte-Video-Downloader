@@ -1,0 +1,65 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RootNamespace>EByteVideoDownloader</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\download.ico</ApplicationIcon>
+    <Product>EByte Video Downloader</Product>
+    <Company>ExaByte000</Company>
+    <Version>1.0.0</Version>
+
+    <!-- Публикация одним файлом, без установленного .NET на компьютере пользователя -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <AllowedReferenceRelatedFileExtensions>.pdb</AllowedReferenceRelatedFileExtensions>
+    <ThirdParty>$(MSBuildThisFileDirectory)..\..\third_party\</ThirdParty>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EByteVideoDownloader.Core\EByteVideoDownloader.Core.csproj" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="EByteVideoDownloader.Core.Downloading" />
+    <Using Include="EByteVideoDownloader.Core.Formats" />
+    <Using Include="EByteVideoDownloader.Core.Input" />
+    <Using Include="EByteVideoDownloader.Core.Localization" />
+    <Using Include="EByteVideoDownloader.Core.Logging" />
+    <Using Include="EByteVideoDownloader.Core.Processes" />
+    <Using Include="EByteVideoDownloader.Core.Storage" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\download.ico" />
+    <InternalsVisibleTo Include="EByteVideoDownloader.Tests" />
+  </ItemGroup>
+
+  <!-- yt-dlp, ffmpeg и deno лежат в third_party (в git не хранятся) и копируются рядом с программой.
+       Отдельными файлами: yt-dlp обновляет себя сам. -->
+  <ItemGroup>
+    <None Include="$(ThirdParty)**\*.*" Exclude="$(ThirdParty)README.md">
+      <Link>%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </None>
+  </ItemGroup>
+
+  <Target Name="CheckThirdParty" BeforeTargets="Build">
+    <Warning Condition="!Exists('$(ThirdParty)yt-dlp.exe') Or !Exists('$(ThirdParty)ffmpeg\ffmpeg.exe') Or !Exists('$(ThirdParty)deno\deno.exe')"
+             Text="В third_party нет yt-dlp, ffmpeg или deno — см. third_party\README.md" />
+  </Target>
+
+</Project>
