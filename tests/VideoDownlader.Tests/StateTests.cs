@@ -1,0 +1,236 @@
+using VideoDownlader.Models;
+using VideoDownlader.Services;
+using VideoDownlader.Services.Logging;
+
+namespace VideoDownlader.Tests;
+
+public class DownloadQueueTests
+{
+    private readonly ManualDownloader _downloader = new();
+
+    private DownloadQueue Create(int parallel = 2) => new(_downloader, new NullLogger()) { MaxParallel = parallel };
+
+    private static DownloadRequest Request(string id) =>
+        new("https://youtu.be/" + id, @"C:\v", QualityOption.Default, false, null);
+
+    [Fact]
+    public void Runs_no_more_than_limit()
+    {
+        var queue = Create(2);
+        var items = new[] { "a", "b", "c" }.Select(id => queue.Enqueue(Request(id))).ToList();
+
+        Assert.Equal(2, _downloader.Running.Count);
+        Assert.Equal(DownloadStatus.Queued, items[2].Status);
+    }
+
+    [Fact]
+    public async Task Finished_download_starts_next_and_notifies()
+    {
+        var queue = Create(1);
+        var finished = new List<DownloadItem>();
+        queue.ItemFinished += (_, item) => finished.Add(item);
+        var first = queue.Enqueue(Request("a"));
+        var second = queue.Enqueue(Request("b"));
+
+        _downloader.Succeed(0);
+        await Task.Delay(100);
+
+        Assert.Equal(DownloadStatus.Completed, first.Status);
+        Assert.Equal(DownloadStatus.Running, second.Status);
+        Assert.Equal(new[] { first }, finished);
+    }
+
+    [Fact]
+    public void Duplicate_is_recognized_but_other_folder_or_language_is_not()
+    {
+        var queue = Create();
+        queue.Enqueue(Request("a"));
+
+        Assert.True(queue.IsDuplicate(Request("a")));
+        Assert.False(queue.IsDuplicate(Request("a") with { DestinationFolder = @"C:\other" }));
+        Assert.False(queue.IsDuplicate(Request("a") with { AudioLanguage = "en" }));
+    }
+
+    [Fact]
+    public async Task Shutdown_cancels_everything_and_blocks_new_items()
+    {
+        var queue = Create(1);
+        var running = queue.Enqueue(Request("a"));
+        var waiting = queue.Enqueue(Request("b"));
+
+        queue.Shutdown();
+        await Task.Delay(100);
+
+        Assert.Equal(DownloadStatus.Canceled, running.Status);
+        Assert.Equal(DownloadStatus.Canceled, waiting.Status);
+        Assert.Single(_downloader.Running);
+        Assert.Throws<InvalidOperationException>(() => queue.Enqueue(Request("c")));
+    }
+
+    [Fact]
+    public void Downloader_exception_marks_item_failed()
+    {
+        _downloader.Throw = true;
+
+        var item = Create().Enqueue(Request("a"));
+
+        Assert.Equal(DownloadStatus.Failed, item.Status);
+    }
+
+    [Fact]
+    public void Progress_is_clamped_and_zero_total_is_indeterminate()
+    {
+        var item = new DownloadItem(1, Request("a")) { Status = DownloadStatus.Running };
+
+        item.SetProgress(new DownloadProgress(5e9, 1e9, null, null));
+        Assert.Equal(100, item.ProgressValue);
+
+        item.SetProgress(new DownloadProgress(10, 0, null, null));
+        Assert.True(item.IsIndeterminate);
+    }
+}
+
+public class SettingsServiceTests
+{
+    [Fact]
+    public void Values_survive_restart()
+    {
+        using var dir = new TempDir();
+        var first = new SettingsService(dir.Path) { LastPath = @"D:\Мои видео", MaxParallel = 4, QualityKey = "1440", WholePlaylist = true };
+        first.Save();
+
+        var second = new SettingsService(dir.Path);
+
+        Assert.Equal(@"D:\Мои видео", second.LastPath);
+        Assert.Equal(4, second.MaxParallel);
+        Assert.Equal("1440", second.QualityKey);
+        Assert.True(second.WholePlaylist);
+    }
+
+    [Fact]
+    public void Broken_file_is_set_aside_with_warning()
+    {
+        using var dir = new TempDir();
+        File.WriteAllText(dir.File("settings.json"), "{ broken");
+
+        var settings = new SettingsService(dir.Path);
+
+        Assert.NotNull(settings.LoadWarning);
+        Assert.Equal(2, settings.MaxParallel);
+        Assert.Single(Directory.GetFiles(dir.Path, "settings.json.broken-*"));
+    }
+}
+
+public class HistoryStoreTests
+{
+    private static DownloadItem Item(int number, DownloadStatus status) =>
+        new(number, new DownloadRequest("https://youtu.be/" + number, @"C:\v", QualityOption.Default, false, null)) { Status = status };
+
+    [Fact]
+    public void Unfinished_downloads_come_back_as_canceled()
+    {
+        using var dir = new TempDir();
+        new HistoryStore(dir.Path).SaveHistory(new[] { Item(1, DownloadStatus.Completed), Item(2, DownloadStatus.Running) });
+
+        var loaded = new HistoryStore(dir.Path).LoadHistory();
+
+        Assert.Equal(new[] { DownloadStatus.Completed, DownloadStatus.Canceled }, loaded.Select(i => i.Status));
+    }
+
+    [Fact]
+    public void Keeps_only_latest_records()
+    {
+        using var dir = new TempDir();
+        var store = new HistoryStore(dir.Path);
+        store.SaveHistory(Enumerable.Range(1, HistoryStore.MaxHistoryItems + 10).Select(i => Item(i, DownloadStatus.Canceled)));
+
+        var loaded = store.LoadHistory();
+
+        Assert.Equal(HistoryStore.MaxHistoryItems, loaded.Count);
+        Assert.Equal(11, loaded[0].Number);
+    }
+
+    [Fact]
+    public void Broken_file_gives_empty_history()
+    {
+        using var dir = new TempDir();
+        File.WriteAllText(dir.File("history.json"), "[{");
+
+        Assert.Empty(new HistoryStore(dir.Path).LoadHistory());
+    }
+}
+
+public class CookieStoreTests
+{
+    private static readonly CookieData[] Cookies =
+    {
+        new(".youtube.com", "/", "LOGIN_INFO", "secret-value", true, true, DateTime.UtcNow.AddDays(1)),
+        new(".evil.com", "/", "TRACK", "x", false, false, null),
+    };
+
+    [Fact]
+    public void Stored_encrypted_and_foreign_domains_dropped()
+    {
+        using var dir = new TempDir();
+        var store = new CookieStore(dir.Path);
+        store.Save(Cookies);
+
+        string raw = File.ReadAllText(dir.File("youtube-cookies.bin"));
+
+        Assert.True(store.IsSignedIn);
+        Assert.DoesNotContain("secret-value", raw);
+        Assert.Equal(new[] { "LOGIN_INFO" }, store.Load().Select(c => c.Name));
+    }
+
+    [Fact]
+    public void Sign_out_removes_data()
+    {
+        using var dir = new TempDir();
+        var store = new CookieStore(dir.Path);
+        store.Save(Cookies);
+
+        store.SignOut();
+
+        Assert.False(store.IsSignedIn);
+        Assert.False(File.Exists(dir.File("youtube-cookies.bin")));
+    }
+
+    [Fact]
+    public void Garbage_file_means_signed_out()
+    {
+        using var dir = new TempDir();
+        File.WriteAllBytes(dir.File("youtube-cookies.bin"), new byte[] { 1, 2, 3 });
+
+        Assert.False(new CookieStore(dir.Path).IsSignedIn);
+    }
+}
+
+public class FileTests
+{
+    [Fact]
+    public void Temp_folder_in_use_survives_cleanup_and_is_removed_on_dispose()
+    {
+        var service = new FileService();
+        var folder = service.CreateTempFolder();
+
+        service.CleanupStaleTempFolders();
+        Assert.True(Directory.Exists(folder.Path));
+
+        folder.Dispose();
+        Assert.False(Directory.Exists(folder.Path));
+    }
+
+    [Fact]
+    public void Log_is_written_with_session_header()
+    {
+        using var dir = new TempDir();
+        using var logger = new FileLogger(dir.Path);
+        logger.Warn("проверка");
+        logger.Flush();
+
+        string text = File.ReadAllText(logger.FilePath);
+
+        Assert.Contains("════", text);
+        Assert.Contains("[!] проверка", text);
+    }
+}

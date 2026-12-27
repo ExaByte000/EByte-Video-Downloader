@@ -21,7 +21,13 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <ApplicationIcon>download.ico</ApplicationIcon>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <!-- Тесты лежат в подпапке и не должны попадать в саму программу -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**</DefaultItemExcludes>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="VideoDownlader.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <None Remove="Resources\download.ico" />
