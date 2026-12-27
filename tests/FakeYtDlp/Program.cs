@@ -1,4 +1,4 @@
-// Подделка yt-dlp для тестов. Сценарий задаётся адресом ссылки: https://test.invalid/<сценарий>
+﻿// Подделка yt-dlp для тестов. Сценарий задаётся адресом ссылки: https://test.invalid/<сценарий>
 using System.Text;
 using System.Text.Json;
 
@@ -27,6 +27,16 @@ if (args.Contains("--dump-json"))
 // Всё, что получила подделка, тест видит в выводе
 foreach (var arg in args)
     Console.WriteLine("ARG:" + arg);
+
+if (args.Contains("--remux-video"))
+{
+    string home = args.First(a => a.StartsWith("home:"))[5..].Replace("%%", "%");
+    string file = Path.Combine(home, "Плейлист", "1 - ролик.mkv");
+    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+    File.WriteAllText(file, "converted");
+    Console.WriteLine("@@F " + file);
+    return 0;
+}
 
 switch (scenario)
 {

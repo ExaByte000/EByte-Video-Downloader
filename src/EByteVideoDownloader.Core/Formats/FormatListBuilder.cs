@@ -5,8 +5,6 @@ namespace EByteVideoDownloader.Core.Formats;
 /// <summary>Из JSON yt-dlp делает понятный список: варианты качества и аудиодорожки.</summary>
 public sealed class FormatListBuilder
 {
-    private static readonly string[] ContainerOrder = { "mp4", "webm", "mkv" };
-
     private readonly ContainerRules _containers = new();
     private readonly IUrlClassifier _urls;
 
@@ -27,7 +25,8 @@ public sealed class FormatListBuilder
         var raw = RawFormat.ParseAll(formats);
         var tracks = AudioTracks(raw);
         var options = _urls.IsTwitchClip(url) ? AsIs(raw) : Combine(raw, multiLanguage: tracks.Count > 1);
-        return new MediaInfo(title, Order(Deduplicate(options)), isPlaylist, tracks);
+        var native = Deduplicate(options).ToList();
+        return new MediaInfo(title, Order(native.Concat(Converted(native))), isPlaylist, tracks);
     }
 
     // У Twitch-клипов кодеки часто не указаны — показываем всё как есть
@@ -86,6 +85,32 @@ public sealed class FormatListBuilder
         }
     }
 
+    /// <summary>
+    /// MKV, MOV и AVI из тех же потоков, по одному на разрешение. MKV принимает любые кодеки,
+    /// MOV — только H.264 с AAC, AVI — H.264 (звук перекодируется в MP3).
+    /// </summary>
+    private static IEnumerable<FormatInfo> Converted(IReadOnlyList<FormatInfo> formats)
+    {
+        static bool IsH264(FormatInfo f) => Codecs.Family(f.Vcodec) == "h264";
+
+        var rules = new (string Container, Func<FormatInfo, bool> Accepts)[]
+        {
+            ("mkv", _ => true),
+            ("mov", f => IsH264(f) && Codecs.Family(f.Acodec) is "aac" or "none"),
+            ("avi", IsH264),
+        };
+        var videos = formats.Where(f => Codecs.IsPresent(f.Vcodec) || f.Height != null).ToList();
+
+        foreach (var (container, accepts) in rules)
+        foreach (var group in videos.Where(f => accepts(f) && f.Extension != container).GroupBy(f => (f.Width, f.Height)))
+            yield return group
+                .OrderByDescending(f => Codecs.IsPresent(f.Acodec))
+                .ThenByDescending(f => f.Fps ?? 0)
+                .ThenByDescending(f => f.Bitrate ?? 0)
+                .First()
+                .In(container);
+    }
+
     /// <summary>Из одинаковых по контейнеру, высоте и кодекам оставляет лучший.</summary>
     private static IEnumerable<FormatInfo> Deduplicate(IEnumerable<FormatInfo> formats) =>
         formats
@@ -96,15 +121,15 @@ public sealed class FormatListBuilder
                 .ThenByDescending(f => f.FileSize ?? 0)
                 .First());
 
-    // Сначала самые высокие разрешения, при равном — более совместимый контейнер
+    // Сначала по контейнеру (MP4, MKV, MOV, WebM, AVI), внутри — от лучшего качества к худшему
     private static List<FormatInfo> Order(IEnumerable<FormatInfo> formats) =>
         formats
-            .OrderByDescending(f => (long)(f.Width ?? 0) * (f.Height ?? 0))
-            .ThenBy(f =>
+            .OrderBy(f =>
             {
-                int i = Array.IndexOf(ContainerOrder, f.FinalContainer?.ToLowerInvariant());
+                int i = Array.IndexOf(Containers.Order, f.FinalContainer?.ToLowerInvariant());
                 return i >= 0 ? i : int.MaxValue;
             })
+            .ThenByDescending(f => (long)(f.Width ?? 0) * (f.Height ?? 0))
             .ThenByDescending(f => f.Fps ?? 0)
             .ThenByDescending(f => f.Bitrate ?? 0)
             .ThenByDescending(f => f.FileSize ?? 0)

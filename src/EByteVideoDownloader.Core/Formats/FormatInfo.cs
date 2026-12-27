@@ -18,6 +18,15 @@ public sealed class FormatInfo
 
     public bool IsPortrait => Height > Width;
 
+    /// <summary>Тот же вариант в другом контейнере.</summary>
+    public FormatInfo In(string container) => new()
+    {
+        FormatId = FormatId, Extension = Extension, FinalContainer = container, FileSize = FileSize,
+        Width = Width, Height = Height, Fps = Fps, Bitrate = Bitrate, Vcodec = Vcodec,
+        // В AVI звук перекодируется
+        Acodec = container == "avi" && Codecs.IsPresent(Acodec) ? "mp3" : Acodec
+    };
+
     /// <summary>«MP4 - 1080p (Landscape) 30fps - H.264/AAC - ~189 МБ».</summary>
     public override string ToString()
     {

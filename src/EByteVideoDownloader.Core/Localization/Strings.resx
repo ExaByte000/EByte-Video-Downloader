@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -185,6 +185,11 @@
   <data name="Quality_1080" xml:space="preserve"><value>До 1080p</value></data>
   <data name="Quality_720" xml:space="preserve"><value>До 720p</value></data>
   <data name="Quality_480" xml:space="preserve"><value>До 480p</value></data>
+  <data name="Quality_mkv" xml:space="preserve"><value>Лучшее в MKV</value></data>
+  <data name="Quality_mov" xml:space="preserve"><value>Лучшее в MOV (H.264, до 1080p)</value></data>
+  <data name="Quality_webm" xml:space="preserve"><value>Лучшее в WebM</value></data>
+  <data name="Quality_avi" xml:space="preserve"><value>Лучшее в AVI (H.264 + MP3, до 1080p)</value></data>
+  <data name="Yt_MoveFailed" xml:space="preserve"><value>Не удалось перенести готовый файл в папку: {0}</value></data>
   <data name="Quality_mp3" xml:space="preserve"><value>Только аудио — MP3</value></data>
   <data name="Quality_m4a" xml:space="preserve"><value>Только аудио — M4A</value></data>
   <data name="Quality_Format" xml:space="preserve"><value>Формат: {0}</value></data>

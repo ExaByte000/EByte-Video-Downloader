@@ -58,6 +58,30 @@ public class DownloaderTests : IDisposable
         Assert.Contains("--force-overwrites", args);
     }
 
+    [Theory]
+    [InlineData("mkv")]
+    [InlineData("mov")]
+    [InlineData("avi")]
+    public async Task Converted_file_is_built_aside_and_then_moved(string container)
+    {
+        string folder = _dir.File("out");
+        var (result, listener) = await Run(Request("success", container) with { DestinationFolder = folder });
+
+        Assert.Equal(DownloadOutcome.Success, result.Outcome);
+        Assert.DoesNotContain("home:" + folder, listener.Args);   // yt-dlp не пишет прямо в папку пользователя
+        Assert.Equal("converted", File.ReadAllText(Path.Combine(folder, "Плейлист", "1 - ролик.mkv")));
+    }
+
+    [Fact]
+    public async Task Failed_move_is_reported()
+    {
+        File.WriteAllText(_dir.File("out"), "это файл, а не папка");
+        var (result, _) = await Run(Request("success", "mkv") with { DestinationFolder = _dir.File("out") });
+
+        Assert.Equal(DownloadOutcome.Failed, result.Outcome);
+        Assert.Contains("перенести", result.LastError);
+    }
+
     [Fact]
     public async Task Percent_sign_in_folder_is_escaped()
     {
@@ -170,12 +194,26 @@ public class MediaInfoTests
         return await Fake.Media(new CookieStore(dir.Path)).GetMediaInfoAsync("https://test.invalid/" + scenario, CancellationToken.None);
     }
     [Fact]
-    public async Task Highest_resolution_goes_first()
+    public async Task Sorted_by_container_then_quality()
     {
         var info = await Get("single");
 
         Assert.Equal("Тестовое видео", info.Title);
-        Assert.Equal(new int?[] { 2160, 1440, 1080, 240 }, info.Formats.Select(f => f.Height).Distinct());
+        Assert.Equal(new[] { "mp4", "mkv", "mov", "webm", "avi" }, info.Formats.Select(f => f.FinalContainer).Distinct());
+        Assert.All(info.Formats.GroupBy(f => f.FinalContainer), group =>
+            Assert.Equal(group.OrderByDescending(f => f.Height).Select(f => f.Height), group.Select(f => f.Height)));
+    }
+
+    [Fact]
+    public async Task Mkv_has_all_resolutions_and_mov_avi_only_h264()
+    {
+        var formats = (await Get("single")).Formats;
+        int?[] Heights(string c) => formats.Where(f => f.FinalContainer == c).Select(f => f.Height).ToArray();
+
+        Assert.Equal(new int?[] { 2160, 1440, 1080, 240 }, Heights("mkv"));
+        Assert.Equal(new int?[] { 1080, 240 }, Heights("mov"));
+        Assert.Equal(new int?[] { 1080, 240 }, Heights("avi"));
+        Assert.All(formats.Where(f => f.FinalContainer == "avi"), f => Assert.Equal("mp3", f.Acodec));
     }
 
     [Fact]

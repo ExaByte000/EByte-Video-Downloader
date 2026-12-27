@@ -16,6 +16,15 @@ public static class YtDlpArguments
     private const string OutputTemplate =
         "%(playlist_title|.).100B/%(playlist_index&{} - |)s%(title).150B [%(id)s]%(height& {}p|)s.%(ext)s";
 
+    /// <summary>Метка строки с путём готового файла при сборке во временной папке.</summary>
+    public const string FilePrefix = "@@F ";
+
+    /// <summary>
+    /// Конвертируемые форматы собираются здесь: yt-dlp называет промежуточный файл как обычный MP4
+    /// и с --force-overwrites удалил бы уже скачанный пользователем.
+    /// </summary>
+    public static string StageFolder(string tempFolder) => Path.Combine(tempFolder, "stage");
+
     public static List<string> Download(DownloadRequest request, string tempFolder, string? ffmpegFolder, string? cookieFile)
     {
         // В -P yt-dlp подставляет шаблоны и в путь, поэтому '%' экранируем
@@ -29,8 +38,8 @@ public static class YtDlpArguments
             "--progress-delta", "0.5",
             "--progress-template", ProgressTemplate,
             "--concurrent-fragments", "4",
-            "-P", "home:" + Escape(request.DestinationFolder),
-            "-P", "temp:" + Escape(tempFolder),
+            "-P", "home:" + Escape(request.Quality.Converts ? StageFolder(tempFolder) : request.DestinationFolder),
+            "-P", "temp:" + Escape(request.Quality.Converts ? Path.Combine(tempFolder, "work") : tempFolder),
             "-o", OutputTemplate,
             "--force-overwrites",
             // Название плейлиста становится именем папки: «..» вышло бы на уровень выше, «abc.» Windows не создаст
@@ -46,6 +55,9 @@ public static class YtDlpArguments
             args.AddRange(new[] { "--ffmpeg-location", ffmpegFolder });
         if (cookieFile != null)
             args.AddRange(new[] { "--cookies", cookieFile });
+
+        if (request.Quality.Converts)
+            args.AddRange(new[] { "--print", "after_move:" + FilePrefix + "%(filepath)s", "--no-quiet", "--no-simulate" });
 
         args.AddRange(ApplyAudioLanguage(request.Quality.Args, request.AudioLanguage));
 

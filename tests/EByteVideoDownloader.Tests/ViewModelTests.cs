@@ -1,4 +1,4 @@
-using EByteVideoDownloader.Services;
+﻿using EByteVideoDownloader.Services;
 using EByteVideoDownloader.ViewModels;
 
 namespace EByteVideoDownloader.Tests;
@@ -56,7 +56,7 @@ public class DownloadSubmitterTests : IDisposable
         Submit("https://youtu.be/a", quality: Concrete, formatsUrl: "https://youtu.be/a", language: "en-US");
         Submit("https://youtu.be/b", quality: Concrete, formatsUrl: "https://youtu.be/a", language: "en-US");
 
-        Assert.Equal("fmt:313+251", _downloader.Requests[0].Quality.Key);
+        Assert.Equal("fmt:313+251:webm", _downloader.Requests[0].Quality.Key);
         Assert.Equal("en-US", _downloader.Requests[0].AudioLanguage);
         Assert.Equal("best", _downloader.Requests[1].Quality.Key);
         Assert.Null(_downloader.Requests[1].AudioLanguage);

@@ -45,7 +45,19 @@ public sealed class YtDlpDownloader : IDownloader
 
             // Файл с куки лежит во временной папке и удаляется вместе с ней
             var args = YtDlpArguments.Download(request, temp.Path, _tools.FfmpegFolder, TryWriteCookies(temp.Path));
-            int exitCode = await _runner.RunAsync(args, output.Handle, cancellationToken).ConfigureAwait(false);
+            string stage = YtDlpArguments.StageFolder(temp.Path);
+            void Handle(string line)
+            {
+                if (!line.StartsWith(YtDlpArguments.FilePrefix, StringComparison.Ordinal))
+                    output.Handle(line);
+                else if (MoveToDestination(line[YtDlpArguments.FilePrefix.Length..], stage, request.DestinationFolder) is { } error)
+                    output.Handle("ERROR: " + error);
+            }
+
+            int exitCode = await _runner.RunAsync(args, Handle, cancellationToken).ConfigureAwait(false);
+
+            if (exitCode == 0 && output.ErrorCount > 0 && request.Quality.Converts)
+                exitCode = 1;   // готовый файл не удалось перенести в папку пользователя
 
             if (exitCode == 0)
                 return new DownloadResult(DownloadOutcome.Success, 0, output.ErrorCount, output.LastError);
@@ -72,6 +84,26 @@ public sealed class YtDlpDownloader : IDownloader
         {
             // В фоне: удаление больших .part-файлов на медленном диске занимает время
             _ = Task.Run(temp.Dispose);
+        }
+    }
+
+    /// <summary>Переносит готовый файл (с подпапкой плейлиста). Возвращает текст ошибки или null.</summary>
+    private static string? MoveToDestination(string file, string stage, string destination)
+    {
+        try
+        {
+            string relative = Path.GetRelativePath(stage, file);
+            if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
+                return Loc.F("Yt_MoveFailed", file);
+
+            string target = Path.Combine(destination, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Move(file, target, overwrite: true);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return Loc.F("Yt_MoveFailed", ex.Message);
         }
     }
 
