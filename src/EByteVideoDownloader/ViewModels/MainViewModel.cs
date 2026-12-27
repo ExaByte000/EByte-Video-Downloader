@@ -21,10 +21,11 @@ public sealed class MainViewModel : ObservableObject
     private int _parallel;
     private bool _isUpdating;
     private bool _closing;
+    private bool _installOnClose;
 
     public MainViewModel(DownloadQueue queue, DownloadSubmitter submitter, IHistoryStore history, ISettingsService settings,
         IToolUpdater updater, ITempFolders temp, ToolPaths tools, ILogger logger, IDialogs dialogs, IShell shell,
-        NotificationCenter notifications, LinkViewModel link, AccountViewModel account)
+        NotificationCenter notifications, LinkViewModel link, AccountViewModel account, AppUpdateViewModel appUpdate)
     {
         _queue = queue;
         _submitter = submitter;
@@ -39,6 +40,12 @@ public sealed class MainViewModel : ObservableObject
         Notifications = notifications;
         Link = link;
         Account = account;
+        AppUpdate = appUpdate;
+        appUpdate.RestartRequested += () =>
+        {
+            _installOnClose = true;
+            CloseRequested?.Invoke();
+        };
 
         _folder = !string.IsNullOrWhiteSpace(settings.LastPath) ? settings.LastPath : DefaultFolder();
         _parallel = Math.Clamp(settings.MaxParallel, 1, 4);
@@ -65,6 +72,10 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Просьба поставить курсор в поле, где ошибка.</summary>
     public event Action<SubmissionField>? FocusRequested;
 
+    /// <summary>Просьба закрыть окно (установка обновления).</summary>
+    public event Action? CloseRequested;
+
+    public AppUpdateViewModel AppUpdate { get; }
     public LinkViewModel Link { get; }
     public AccountViewModel Account { get; }
     public NotificationCenter Notifications { get; }
@@ -150,6 +161,8 @@ public sealed class MainViewModel : ObservableObject
             Notifications.Warn(Loc.T("Start_NoFfmpeg"), showLogLink: true);
         if (_tools.Deno == null)
             Notifications.Warn(Loc.T("Start_NoDeno"), showLogLink: true);
+
+        AppUpdate.Start();
 
         // Остатки прошлых запусков, например после аварийного закрытия
         _ = Task.Run(_temp.CleanupStaleTempFolders);
@@ -246,6 +259,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (_isUpdating)
         {
+            _installOnClose = false;
             _dialogs.Show(DialogKind.Info, Loc.T("Close_UpdatingTitle"), Loc.T("Close_UpdatingText"));
             return false;
         }
@@ -258,7 +272,10 @@ public sealed class MainViewModel : ObservableObject
                 : Loc.F("Close_Queued", queued);
             if (!_dialogs.Confirm(DialogKind.Warning, Loc.T("Close_Title"), Loc.F("Close_Text", what),
                     Loc.T("Close_Confirm"), Loc.T("Close_Stay"), Loc.T("Close_Note")))
+            {
+                _installOnClose = false;
                 return false;
+            }
         }
 
         _closing = true;
@@ -269,6 +286,8 @@ public sealed class MainViewModel : ObservableObject
         if (Link.SelectedQuality.IsPreset)
             _settings.QualityKey = Link.SelectedQuality.Key;
         _settings.Save();
+        if (_installOnClose)
+            AppUpdate.ApplyOnExit();   // только теперь: установщик ждёт, что программа закроется
         return true;
     }
 

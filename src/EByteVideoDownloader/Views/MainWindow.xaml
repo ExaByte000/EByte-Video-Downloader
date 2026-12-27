@@ -363,6 +363,11 @@
                             <MenuItem Header="{loc:Tr Menu_OpenLog}" Command="{Binding Notifications.OpenLogCommand}"/>
                             <MenuItem Header="{loc:Tr Menu_OpenLogFolder}" Command="{Binding OpenLogFolderCommand}"/>
                             <Separator/>
+                            <MenuItem Header="{loc:Tr Menu_CheckUpdates}" Command="{Binding AppUpdate.CheckCommand}"
+                                      Visibility="{Binding AppUpdate.IsAvailable, Converter={StaticResource BoolToVisibility}}"/>
+                            <MenuItem Header="{loc:Tr Menu_CheckOnStart}" Command="{Binding AppUpdate.ToggleCheckCommand}"
+                                      IsChecked="{Binding AppUpdate.CheckOnStart, Mode=OneWay}"
+                                      Visibility="{Binding AppUpdate.IsAvailable, Converter={StaticResource BoolToVisibility}}"/>
                             <MenuItem Header="{loc:Tr Menu_About}" Command="{Binding AboutCommand}"/>
                             <Separator/>
                             <!-- Названия языков не переводятся: их должен узнать тот, кто не понимает текущий -->
@@ -413,6 +418,13 @@
                             <Border x:Name="Stripe" Width="4" CornerRadius="2" Margin="0,0,10,0" Background="{StaticResource AccentBrush}"/>
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="13" LineHeight="18"/>
+                                <Button x:Name="ActionButton"
+                                        Content="{Binding ActionText}"
+                                        Command="{Binding Action}"
+                                        HorizontalAlignment="Left"
+                                        Padding="14,4"
+                                        Margin="0,8,0,0"
+                                        Visibility="{Binding HasAction, Converter={StaticResource BoolToVisibility}}"/>
                                 <Button x:Name="LogLink"
                                         Style="{StaticResource LinkButton}"
                                         Content="{loc:Tr Notice_LogLink}"

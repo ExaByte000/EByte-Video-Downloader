@@ -20,6 +20,19 @@ public static class AppPaths
     public static string LogsFolder => LogsFolderLazy.Value;
 
     /// <summary>
+    /// Корень установленной программы или null, если она запущена из обычной папки. Velopack кладёт программу
+    /// в «корень\current» и при обновлении заменяет её целиком, поэтому всё изменяемое держим в корне.
+    /// </summary>
+    public static string? InstallRoot(string appFolder)
+    {
+        var folder = new DirectoryInfo(Path.TrimEndingDirectorySeparator(appFolder));
+        return folder.Name.Equals("current", StringComparison.OrdinalIgnoreCase) && folder.Parent != null
+               && File.Exists(Path.Combine(folder.Parent.FullName, "Update.exe"))
+            ? folder.Parent.FullName
+            : null;
+    }
+
+    /// <summary>
     /// Переносит настройки, историю и вход из папки прежнего названия программы. Вызывается один раз
     /// при запуске; если новая папка уже есть, ничего не делает.
     /// </summary>
@@ -56,7 +69,7 @@ public static class AppPaths
 
     private static string ResolveLogsFolder()
     {
-        string preferred = Path.Combine(AppContext.BaseDirectory, "logs");
+        string preferred = Path.Combine(InstallRoot(AppContext.BaseDirectory) ?? AppContext.BaseDirectory, "logs");
         if (CanWrite(preferred))
             return preferred;
 

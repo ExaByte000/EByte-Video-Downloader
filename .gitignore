@@ -1,8 +1,9 @@
-bin/
+﻿bin/
 obj/
 .vs/
 *.user
 publish/
+artifacts/
 logs/
 
 # Сторонние программы: слишком большие для git, где взять — third_party/README.md

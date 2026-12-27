@@ -65,7 +65,8 @@ public class WindowTests
         var link = new LinkViewModel(Fake.Media(cookies), new UrlClassifier(), settings, tools, logger) { Debounce = TimeSpan.Zero };
         var model = new MainViewModel(queue, new DownloadSubmitter(queue, new UrlClassifier(), logger), new HistoryStore(dir.Path),
             settings, new YtDlpUpdater(tools, new YtDlpRunner(tools)), new TempFolderService(), tools, logger, ui, ui, notify,
-            link, new AccountViewModel(cookies, ui, notify));
+            link, new AccountViewModel(cookies, ui, notify),
+            new AppUpdateViewModel(new FakeAppUpdater { IsInstalled = false }, settings, notify, logger));
         var window = new MainWindow(model)
         {
             WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000,

@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using System.Windows.Input;
 
 namespace EByteVideoDownloader.ViewModels
 {
@@ -16,6 +17,7 @@ namespace EByteVideoDownloader.ViewModels
     public sealed class Notice : INotifyPropertyChanged
     {
         private string _text;
+        private string? _actionText;
 
         public Notice(NoticeLevel level, string text, bool showLogLink = false)
         {
@@ -30,6 +32,21 @@ namespace EByteVideoDownloader.ViewModels
 
         /// <summary>Показывать ссылку «Подробнее — в логе».</summary>
         public bool ShowLogLink { get; }
+
+        /// <summary>Кнопка на карточке; null — кнопки нет.</summary>
+        public string? ActionText
+        {
+            get => _actionText;
+            set
+            {
+                _actionText = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ActionText)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasAction)));
+            }
+        }
+
+        public bool HasAction => _actionText != null;
+        public ICommand? Action { get; init; }
 
         public string Text
         {

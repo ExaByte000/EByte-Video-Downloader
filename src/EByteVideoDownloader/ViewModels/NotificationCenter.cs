@@ -61,6 +61,15 @@ public sealed class NotificationCenter
         return notice;
     }
 
+    /// <summary>Карточка с кнопкой; висит, пока её не закроют.</summary>
+    public Notice Offer(string text, string actionText, System.Windows.Input.ICommand action)
+    {
+        _logger.Info(text);
+        var notice = new Notice(NoticeLevel.Info, text) { ActionText = actionText, Action = action };
+        Add(notice, null);
+        return notice;
+    }
+
     public void Remove(Notice notice) => Items.Remove(notice);
 
     public void OpenLog()
@@ -86,8 +95,9 @@ public sealed class NotificationCenter
             Items.Remove(same);
 
         Items.Add(notice);
+        // Карточку с кнопкой вытесняем в последнюю очередь
         while (Items.Count > MaxNotices)
-            Items.RemoveAt(0);
+            Items.Remove(Items.FirstOrDefault(n => n.Action == null) ?? Items[0]);
 
         if (autoHide is TimeSpan delay)
             _scheduler.After(delay, () => Items.Remove(notice));

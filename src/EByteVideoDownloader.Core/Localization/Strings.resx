@@ -256,4 +256,14 @@
   <data name="About_License" xml:space="preserve"><value>Лицензия программы — MIT. © ExaByte000</value></data>
   <data name="About_Components" xml:space="preserve"><value>Вместе с программой используются (нажмите, чтобы открыть исходный код):</value></data>
   <data name="Web_OpenFailed" xml:space="preserve"><value>Не удалось открыть браузер. Адрес: {0}</value></data>
+  <data name="Menu_CheckUpdates" xml:space="preserve"><value>Проверить обновления программы</value></data>
+  <data name="Menu_CheckOnStart" xml:space="preserve"><value>Проверять обновления при запуске</value></data>
+  <data name="Upd_Available" xml:space="preserve"><value>Доступна новая версия {0}</value></data>
+  <data name="Upd_Install" xml:space="preserve"><value>Обновить</value></data>
+  <data name="Upd_Downloading" xml:space="preserve"><value>Скачиваю обновление… {0}%</value></data>
+  <data name="Upd_Ready" xml:space="preserve"><value>Обновление скачано. Программа перезапустится.</value></data>
+  <data name="Upd_Restart" xml:space="preserve"><value>Перезапустить</value></data>
+  <data name="Upd_Latest" xml:space="preserve"><value>У вас последняя версия программы.</value></data>
+  <data name="Upd_CheckFailed" xml:space="preserve"><value>Не удалось проверить обновления: {0}</value></data>
+  <data name="Upd_Failed" xml:space="preserve"><value>Не удалось скачать обновление: {0}</value></data>
 </root>

@@ -13,6 +13,8 @@ public interface ISettingsService
     /// <summary>«ru», «en» или null — как в Windows.</summary>
     string? Language { get; set; }
 
+    bool CheckUpdates { get; set; }
+
     /// <summary>Сообщение для пользователя, если настройки пришлось сбросить.</summary>
     string? LoadWarning { get; }
 
@@ -63,6 +65,12 @@ public sealed class SettingsService : ISettingsService
         set => _data.Language = value;
     }
 
+    public bool CheckUpdates
+    {
+        get => _data.CheckUpdates;
+        set => _data.CheckUpdates = value;
+    }
+
     public void Save()
     {
         try
@@ -103,5 +111,6 @@ public sealed class SettingsService : ISettingsService
         public string? QualityKey { get; set; } = "mp4";
         public bool WholePlaylist { get; set; }
         public string? Language { get; set; }
+        public bool CheckUpdates { get; set; } = true;
     }
 }

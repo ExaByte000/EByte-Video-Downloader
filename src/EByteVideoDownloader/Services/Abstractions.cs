@@ -34,6 +34,20 @@ public interface IShell
     bool OpenUrl(string url);
 }
 
+public interface IAppUpdater
+{
+    /// <summary>false — программа запущена не из установленной копии, обновлять нечего.</summary>
+    bool IsInstalled { get; }
+
+    /// <summary>Номер новой версии или null.</summary>
+    Task<string?> CheckAsync();
+
+    Task DownloadAsync(Action<int> progress);
+
+    /// <summary>Установить скачанное после выхода программы и запустить её снова.</summary>
+    void ApplyOnExit();
+}
+
 public interface IScheduler
 {
     void After(TimeSpan delay, Action action);

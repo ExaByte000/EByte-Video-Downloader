@@ -16,6 +16,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = _model = model;
         model.FocusRequested += Focus;
+        model.CloseRequested += Close;
         Loaded += OnLoaded;
     }
 

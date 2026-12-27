@@ -11,7 +11,9 @@ internal static class CompositionRoot
     {
         var services = new ServiceCollection();
 
-        services.AddSingleton(ToolPaths.Locate(AppContext.BaseDirectory));
+        string? installRoot = AppPaths.InstallRoot(AppContext.BaseDirectory);
+        services.AddSingleton(ToolPaths.Locate(AppContext.BaseDirectory,
+            installRoot != null ? Path.Combine(installRoot, "tools") : null));
         services.AddSingleton<YtDlpRunner>();
         services.AddSingleton(_ => new FileLogger(AppPaths.LogsFolder));
         services.AddSingleton<ILogger>(p => p.GetRequiredService<FileLogger>());
@@ -35,6 +37,8 @@ internal static class CompositionRoot
 
         services.AddSingleton<IDialogs, Dialogs>();
         services.AddSingleton<IShell, Shell>();
+        services.AddSingleton<IAppUpdater, VelopackUpdater>();
+        services.AddSingleton<AppUpdateViewModel>();
         services.AddSingleton<IScheduler, DispatcherScheduler>();
         services.AddSingleton<NotificationCenter>();
         services.AddSingleton<LinkViewModel>();

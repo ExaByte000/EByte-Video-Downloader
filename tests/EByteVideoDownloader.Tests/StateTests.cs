@@ -247,6 +247,49 @@ public class FileTests
     }
 }
 
+public class InstallTests
+{
+    [Fact]
+    public void Install_root_is_recognized_only_for_velopack_layout()
+    {
+        using var dir = new TempDir();
+        string current = Path.Combine(dir.Path, "current");
+        Directory.CreateDirectory(current);
+        Assert.Null(AppPaths.InstallRoot(current + "\\"));
+
+        File.WriteAllText(dir.File("Update.exe"), "");
+        Assert.Equal(dir.Path, AppPaths.InstallRoot(current + "\\"));
+        Assert.Null(AppPaths.InstallRoot(dir.Path));
+    }
+
+    [Fact]
+    public void Install_folder_never_matches_data_folder()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root!.FullName, "build", "release.ps1")))
+            root = root.Parent;
+
+        string script = File.ReadAllText(Path.Combine(root.FullName, "build", "release.ps1"));
+
+        Assert.Contains("'EByte.VideoDownloader'", script);
+        Assert.NotEqual("EByte.VideoDownloader", AppPaths.FolderName, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Ytdlp_copy_appears_once_and_is_not_rolled_back()
+    {
+        using var dir = new TempDir();
+        string bundled = dir.File("bundled.exe"), own = dir.File(Path.Combine("tools", "yt-dlp.exe"));
+        File.WriteAllText(bundled, "из поставки");
+
+        Assert.Equal(own, ToolPaths.KeepNewest(bundled, own));
+        File.WriteAllText(own, "обновлён пользователем");
+        ToolPaths.KeepNewest(bundled, own);
+
+        Assert.Equal("обновлён пользователем", File.ReadAllText(own));
+    }
+}
+
 public class MigrationTests
 {
     [Fact]

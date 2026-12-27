@@ -74,6 +74,26 @@ public class DownloadSubmitterTests : IDisposable
     }
 }
 
+internal sealed class FakeAppUpdater : IAppUpdater
+{
+    public bool IsInstalled { get; set; } = true;
+    public string? NewVersion { get; set; }
+    public bool Offline { get; set; }
+    public int Downloads { get; private set; }
+    public int Applied { get; private set; }
+
+    public Task<string?> CheckAsync() => Offline ? throw new IOException("нет сети") : Task.FromResult(NewVersion);
+
+    public Task DownloadAsync(Action<int> progress)
+    {
+        Downloads++;
+        progress(100);
+        return Task.CompletedTask;
+    }
+
+    public void ApplyOnExit() => Applied++;
+}
+
 internal sealed class FakeUi : IDialogs, IShell, IScheduler
 {
     public bool Answer { get; set; }
@@ -174,6 +194,8 @@ public class ViewModelTests : IDisposable
         Assert.Contains(expected, _link.Status);
     }
 
+    private readonly FakeAppUpdater _appUpdater = new();
+
     private (MainViewModel Model, ManualDownloader Downloader, FakeUi Ui) CreateMain()
     {
         var ui = new FakeUi();
@@ -184,7 +206,8 @@ public class ViewModelTests : IDisposable
         var tools = new ToolPaths(Fake.Exe, null, null);
         var model = new MainViewModel(queue, new DownloadSubmitter(queue, new UrlClassifier(), logger), new HistoryStore(_dir.Path),
             new SettingsService(_dir.Path), new YtDlpUpdater(tools, new YtDlpRunner(tools)), new TempFolderService(), tools, logger,
-            ui, ui, notify, _link, new AccountViewModel(_cookies, ui, notify));
+            ui, ui, notify, _link, new AccountViewModel(_cookies, ui, notify),
+            new AppUpdateViewModel(_appUpdater, new SettingsService(_dir.Path), notify, logger));
         model.Folder = _dir.Path;
         return (model, downloader, ui);
     }
@@ -242,6 +265,84 @@ public class ViewModelTests : IDisposable
         model.SupportCommand.Execute(null);
 
         Assert.Contains(Links.Donate, Assert.Single(model.Notifications.Items).Text);
+    }
+
+    [Fact]
+    public async Task Update_is_offered_and_installed_only_after_window_agrees_to_close()
+    {
+        _appUpdater.NewVersion = "1.1.0";
+        var (model, _, ui) = CreateMain();
+        model.Link.UrlText = "https://youtu.be/a";
+        model.DownloadCommand.Execute(null);
+        int closeRequests = 0;
+        model.CloseRequested += () => closeRequests++;
+
+        model.AppUpdate.Start();
+        await model.AppUpdate.Working;
+        var card = model.Notifications.Items.Single(n => n.HasAction);
+        Assert.Contains("1.1.0", card.Text);
+        Assert.Equal(0, _appUpdater.Downloads);   // без нажатия ничего не качается
+
+        card.Action!.Execute(null);
+        await model.AppUpdate.Working;
+        Assert.Equal(1, closeRequests);
+
+        ui.Answer = false;                        // идёт загрузка, пользователь передумал
+        Assert.False(model.TryClose());
+        Assert.Equal(0, _appUpdater.Applied);
+
+        model.Notifications.Items.Single(n => n.HasAction).Action!.Execute(null);
+        await model.AppUpdate.Working;
+        ui.Answer = true;
+        Assert.True(model.TryClose());
+        Assert.Equal(1, _appUpdater.Applied);
+        Assert.Equal(1, _appUpdater.Downloads);
+    }
+
+    [Fact]
+    public async Task Ordinary_exit_installs_nothing()
+    {
+        _appUpdater.NewVersion = "1.1.0";
+        var (model, _, _) = CreateMain();
+        model.AppUpdate.Start();
+        await model.AppUpdate.Working;
+
+        Assert.True(model.TryClose());
+
+        Assert.Equal(0, _appUpdater.Applied);
+    }
+
+    [Fact]
+    public async Task Offline_check_is_silent_at_startup_and_reported_on_demand()
+    {
+        _appUpdater.Offline = true;
+        var (model, _, _) = CreateMain();
+
+        model.AppUpdate.Start();
+        await model.AppUpdate.Working;
+        Assert.Empty(model.Notifications.Items);
+
+        model.AppUpdate.CheckCommand.Execute(null);
+        await model.AppUpdate.Working;
+        Assert.Single(model.Notifications.Items);
+    }
+
+    [Fact]
+    public async Task Startup_check_can_be_turned_off_and_is_skipped_for_portable_copy()
+    {
+        _appUpdater.NewVersion = "1.1.0";
+        var (model, _, _) = CreateMain();
+
+        model.AppUpdate.ToggleCheckCommand.Execute(null);
+        model.AppUpdate.Start();
+        await model.AppUpdate.Working;
+        Assert.Empty(model.Notifications.Items);
+        Assert.False(new SettingsService(_dir.Path).CheckUpdates);
+
+        model.AppUpdate.ToggleCheckCommand.Execute(null);
+        _appUpdater.IsInstalled = false;
+        model.AppUpdate.Start();
+        Assert.Empty(model.Notifications.Items);
     }
 
     [Fact]

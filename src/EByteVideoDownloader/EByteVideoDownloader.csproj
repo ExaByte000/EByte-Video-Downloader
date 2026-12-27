@@ -12,6 +12,7 @@
     <Product>EByte Video Downloader</Product>
     <Company>ExaByte000</Company>
     <Version>1.0.0</Version>
+    <StartupObject>EByteVideoDownloader.Program</StartupObject>
 
     <!-- Публикация одним файлом, без установленного .NET на компьютере пользователя -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -25,6 +26,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <ProjectReference Include="..\EByteVideoDownloader.Core\EByteVideoDownloader.Core.csproj" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
@@ -57,9 +59,16 @@
     </None>
   </ItemGroup>
 
+  <!-- Только для проверки обновлений локально: -p:UpdateFeed=папка. В обычной сборке обновления берутся с GitHub -->
+  <ItemGroup Condition="'$(UpdateFeed)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>UpdateFeed</_Parameter1>
+      <_Parameter2>$(UpdateFeed)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <Target Name="CheckThirdParty" BeforeTargets="Build">
-    <Warning Condition="!Exists('$(ThirdParty)yt-dlp.exe') Or !Exists('$(ThirdParty)ffmpeg\ffmpeg.exe') Or !Exists('$(ThirdParty)deno\deno.exe')"
-             Text="В third_party нет yt-dlp, ffmpeg или deno — см. third_party\README.md" />
+    <Warning Condition="!Exists('$(ThirdParty)yt-dlp.exe') Or !Exists('$(ThirdParty)ffmpeg\ffmpeg.exe') Or !Exists('$(ThirdParty)deno\deno.exe')" Text="В third_party нет yt-dlp, ffmpeg или deno — см. third_party\README.md" />
   </Target>
 
 </Project>

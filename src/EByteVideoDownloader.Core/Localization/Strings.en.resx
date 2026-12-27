@@ -256,4 +256,14 @@ Install “WebView2 Runtime” from Microsoft&apos;s website and try again.</val
   <data name="About_License" xml:space="preserve"><value>Licensed under the MIT License. © ExaByte000</value></data>
   <data name="About_Components" xml:space="preserve"><value>The app uses these components (click to open the source):</value></data>
   <data name="Web_OpenFailed" xml:space="preserve"><value>Could not open the browser. Address: {0}</value></data>
+  <data name="Menu_CheckUpdates" xml:space="preserve"><value>Check for app updates</value></data>
+  <data name="Menu_CheckOnStart" xml:space="preserve"><value>Check for updates at startup</value></data>
+  <data name="Upd_Available" xml:space="preserve"><value>Version {0} is available</value></data>
+  <data name="Upd_Install" xml:space="preserve"><value>Update</value></data>
+  <data name="Upd_Downloading" xml:space="preserve"><value>Downloading the update… {0}%</value></data>
+  <data name="Upd_Ready" xml:space="preserve"><value>The update is downloaded. The app will restart.</value></data>
+  <data name="Upd_Restart" xml:space="preserve"><value>Restart</value></data>
+  <data name="Upd_Latest" xml:space="preserve"><value>You have the latest version.</value></data>
+  <data name="Upd_CheckFailed" xml:space="preserve"><value>Could not check for updates: {0}</value></data>
+  <data name="Upd_Failed" xml:space="preserve"><value>Could not download the update: {0}</value></data>
 </root>
