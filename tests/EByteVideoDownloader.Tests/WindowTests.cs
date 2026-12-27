@@ -164,7 +164,7 @@ public class WindowTests
             var links = Descendants<Button>((ItemsControl)about.FindName("ComponentsList")).ToList();
             Assert.Equal(7, links.Count);
             Assert.All(links, b => Assert.True(b.Command != null && ((string)b.CommandParameter).StartsWith("https://")));
-            Assert.Contains("1.0.0", string.Join(" ", Descendants<TextBlock>(about).Select(t => t.Text)));
+            Assert.Matches(@"\d+\.\d+\.\d+", string.Join(" ", Descendants<TextBlock>(about).Select(t => t.Text)));
             if (language == "en")
                 AssertEnglish(about);
             about.Close();

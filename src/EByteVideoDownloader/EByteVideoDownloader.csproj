@@ -9,7 +9,7 @@
     <ApplicationIcon>Assets\download.ico</ApplicationIcon>
     <Product>EByte Video Downloader</Product>
     <Company>ExaByte000</Company>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <StartupObject>EByteVideoDownloader.Program</StartupObject>
 
     <!-- Публикация одним файлом, без установленного .NET на компьютере пользователя -->
